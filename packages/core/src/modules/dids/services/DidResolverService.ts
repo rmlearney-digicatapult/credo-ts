@@ -222,7 +222,6 @@ export class DidResolverService {
     { allowedPurposes, ...options }: DidDereferenceVerificationMethodOptions = {}
   ) {
     const resolved = await this.resolveForDereferencing(agentContext, didUrl, options)
-    // The same message as resolveDidDocument, which migrated callers used before
     if ('error' in resolved) {
       throw new DidDereferencingError(
         `Unable to resolve did document for did '${didUrl}': ${resolved.error} ${resolved.message}`,
