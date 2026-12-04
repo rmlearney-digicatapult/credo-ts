@@ -10,6 +10,7 @@ import {
   parseDid,
   type VerificationMethod,
 } from '../dids'
+import { resolveDidUrlReference, tryParseDid } from '../dids/domain/parse'
 import { type KnownJwaSignatureAlgorithm, type PublicJwk } from '../kms'
 import { extractKeyFromHolderBinding, parseHolderBindingFromCredential } from '../sd-jwt-vc/utils'
 import { CREDENTIALS_UNDEFINED_TERMS_V2_URL } from './constants'
@@ -98,7 +99,7 @@ export async function resolvePresentationSigner(
     .findVerificationMethodsByPurpose(['authentication'])
     .filter(
       (method) =>
-        method.controller === signerDid && (method.id.startsWith('#') || method.id.startsWith(`${signerDid}#`))
+        method.controller === signerDid && tryParseDid(resolveDidUrlReference(signerDid, method.id))?.did === signerDid
     )
   // A did record without keys predates kms key ids, and signs with the legacy key id. A record with keys can miss
   // methods from before them (a cheqd did updated since), so only a method a credential is bound to may use it then.
@@ -174,7 +175,7 @@ export async function resolvePresentationSigner(
     publicJwk,
     cnf: {
       // Some DID documents (e.g. did:peer:4) use relative ids, while a cnf kid is always absolute
-      kid: selectedMethod.id.startsWith('#') ? `${signerDid}${selectedMethod.id}` : selectedMethod.id,
+      kid: resolveDidUrlReference(signerDid, selectedMethod.id),
     },
   }
 }
