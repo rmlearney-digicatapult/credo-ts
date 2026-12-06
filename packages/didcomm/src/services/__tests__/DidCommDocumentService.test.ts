@@ -855,7 +855,9 @@ describe('DidCommDocumentService', () => {
 
   describe('resolveCreatedDidDocumentWithKeysByRecipientKey', () => {
     test('throws RecordNotFoundError when the Ed25519 key has no X25519 counterpart', async () => {
-      vi.spyOn(didRepository, 'findCreatedDidByRecipientKey').mockResolvedValue(null)
+      vi.spyOn(didResolverService, 'resolveCreatedDidDocumentWithKeysByPublicJwk').mockRejectedValue(
+        new RecordNotFoundError('Created did not found', { recordType: 'DidRecord' })
+      )
 
       // Bytes that a legacy ~service presents as an Ed25519 verkey are not always a valid Ed25519 point
       const publicJwk = Kms.PublicJwk.fromFingerprint('z6MkqRYqQiSgvZQdnBytw86Qbs2ZWUkGv22od935YF4s8M7V')
@@ -868,7 +870,7 @@ describe('DidCommDocumentService', () => {
       ).rejects.toThrow(RecordNotFoundError)
 
       // Only the Ed25519 lookup ran; the failed conversion did not stop the caller from trying other lookups
-      expect(didRepository.findCreatedDidByRecipientKey).toHaveBeenCalledTimes(1)
+      expect(didResolverService.resolveCreatedDidDocumentWithKeysByPublicJwk).toHaveBeenCalledTimes(1)
     })
   })
 })

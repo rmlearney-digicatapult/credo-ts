@@ -1,6 +1,5 @@
 import type {
   ClaimPath,
-  DidRepository,
   IDisclosureFrame,
   JsonObject,
   JwsDetachedFormat,
@@ -12,7 +11,6 @@ import {
   AgentContext,
   CacheModuleConfig,
   DidDocumentBuilder,
-  DidResolverService,
   DidsApi,
   DidsModuleConfig,
   getEd25519VerificationKey2018,
@@ -71,7 +69,6 @@ const agentContext = getAgentContext({
     [InjectionSymbols.StorageService, inMemoryStorageService],
     [InjectionSymbols.Logger, testLogger],
     [DidsModuleConfig, didsModuleConfig],
-    [DidResolverService, new DidResolverService(testLogger, didsModuleConfig, {} as unknown as DidRepository)],
     [X509ModuleConfig, new X509ModuleConfig()],
     [CacheModuleConfig, new CacheModuleConfig({ cache: new InMemoryLruCache({ limit: 500 }) })],
   ],

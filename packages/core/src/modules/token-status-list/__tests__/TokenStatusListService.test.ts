@@ -200,7 +200,7 @@ describe('TokenStatusListService', () => {
     } satisfies CreateTokenStatusListOptions
 
     await expect(tokenStatusListService.createTokenStatusList(agentContext, options)).rejects.toThrow(
-      "Error parsing did 'did:invalid'"
+      "Unable to dereference did url 'did:invalid': invalidDidUrl"
     )
   })
 

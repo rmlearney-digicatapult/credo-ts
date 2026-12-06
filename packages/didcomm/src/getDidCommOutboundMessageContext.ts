@@ -192,7 +192,7 @@ async function setCreatedDidKeyId(agentContext: AgentContext, publicJwk: Kms.Pub
       .resolveCreatedDidDocumentWithKeysByRecipientKey(agentContext, publicJwk)
 
     const verificationMethod = didDocument.findVerificationMethodByPublicKey(publicJwk)
-    const key = getDidDocumentKeyForVerificationMethod(verificationMethod, keys)
+    const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
     publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
     publicJwk.kmsBackend = key?.kmsBackend
     return true

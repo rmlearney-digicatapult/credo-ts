@@ -1,15 +1,16 @@
 import type { AgentContext } from '../../../agent'
 import { InjectionSymbols } from '../../../constants'
-import { CredoError } from '../../../error'
+import { CredoError, RecordNotFoundError } from '../../../error'
 import type { Logger } from '../../../logger'
 import { inject, injectable } from '../../../plugins'
 import { JsonTransformer } from '../../../utils'
 import { CacheModuleConfig } from '../../cache'
+import type { PublicJwk } from '../../kms'
 import { DidsModuleConfig } from '../DidsModuleConfig'
-import { DidDocument } from '../domain'
+import { DidDocument, getDidDocumentKeyForVerificationMethod, getPublicJwkFromVerificationMethod } from '../domain'
 import type { DidResolver } from '../domain/DidResolver'
 import { getDidUrlQueryParameterNames, parseDid, tryParseDid } from '../domain/parse'
-import { DidRepository } from '../repository'
+import { DidRecord, DidRepository } from '../repository'
 import type {
   DidDereferenceVerificationMethodOptions,
   DidDereferencingOptions,
@@ -225,6 +226,83 @@ export class DidResolverService {
   }
 
   /**
+   * The verification method a did url names in the document of a did this agent created, with its public key bound to
+   * the kms key of the record. The did url only names a resource, as in {@link dereferenceVerificationMethod}.
+   */
+  public async resolveVerificationMethodFromCreatedDidRecord(
+    agentContext: AgentContext,
+    didUrl: string,
+    allowedPurposes?: DidDereferenceVerificationMethodOptions['allowedPurposes']
+  ) {
+    const parsed = this.parseForDereferencing(didUrl)
+    if ('error' in parsed) {
+      throw new CredoError(`Unable to dereference did url '${didUrl}': ${parsed.error} ${parsed.message}`)
+    }
+
+    const { didDocument, keys } = await this.resolveCreatedDidDocumentWithKeys(agentContext, parsed.did)
+    const verificationMethod = didDocument.dereferenceKey(didUrl, allowedPurposes)
+    const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
+    const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
+    publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
+    publicJwk.kmsBackend = key?.kmsBackend
+
+    return { verificationMethod, didDocument, publicJwk }
+  }
+
+  /**
+   * The document of a did this agent created, with the kms keys of its record. The stored document is used when it has
+   * the form of `did` and the resolver of the method allows it, or no resolver supports the method.
+   */
+  public async resolveCreatedDidDocumentWithKeys(agentContext: AgentContext, did: string) {
+    const [didRecord] = await this.didRepository.getCreatedDids(agentContext, { did })
+    if (!didRecord) {
+      throw new RecordNotFoundError(`Created did '${did}' not found`, { recordType: DidRecord.type })
+    }
+
+    const didDocument =
+      didRecord.didDocument && didRecord.did === did && this.allowsLocalDidRecord(did)
+        ? didRecord.didDocument
+        : await this.resolveDidDocument(agentContext, did)
+
+    return { didDocument, keys: didRecord.keys }
+  }
+
+  /** {@link resolveCreatedDidDocumentWithKeys} for the created did whose recipient keys include `publicJwk`. */
+  public async resolveCreatedDidDocumentWithKeysByPublicJwk(agentContext: AgentContext, publicJwk: PublicJwk) {
+    const didRecord = await this.didRepository.findCreatedDidByRecipientKey(agentContext, publicJwk)
+    if (!didRecord) {
+      throw new RecordNotFoundError(`Created did for public jwk ${publicJwk.jwkTypeHumanDescription} not found`, {
+        recordType: DidRecord.type,
+      })
+    }
+
+    return this.resolveCreatedDidDocumentWithKeys(agentContext, didRecord.did)
+  }
+
+  /** Parses a did url for dereferencing, rejecting a parameter that dereferencing does not support. */
+  private parseForDereferencing(didUrl: string): ParsedDid | { error: string; message: string } {
+    const parsed = tryParseDid(didUrl)
+    if (!parsed) return { error: 'invalidDidUrl', message: `Invalid did url '${didUrl}'` }
+
+    let parameterNames: string[]
+    try {
+      parameterNames = parsed.query === undefined ? [] : getDidUrlQueryParameterNames(parsed.query)
+    } catch {
+      return { error: 'invalidDidUrl', message: `Invalid percent-encoding in the query of did url '${didUrl}'` }
+    }
+
+    const unsupportedParameter = parameterNames.find((name) => UNSUPPORTED_DID_URL_PARAMETERS.includes(name))
+    if (unsupportedParameter) {
+      return {
+        error: 'featureNotSupported',
+        message: `The did url parameter '${unsupportedParameter}' is not supported`,
+      }
+    }
+
+    return parsed
+  }
+
+  /**
    * Resolves a did url once for dereferencing and returns the id it names in the document. With document selection the
    * whole did url is tried first, then, without a path, its fragment; a fragment after a path is not supported.
    * https://www.w3.org/TR/did-1.0/#did-url-dereferencing
@@ -237,24 +315,9 @@ export class DidResolverService {
     | { didDocument: DidDocument; didDocumentMetadata: DidDocumentMetadata; resourceId: string }
     | { error: string; message?: string }
   > {
-    const parsed = tryParseDid(didUrl)
-    if (!parsed) return { error: 'invalidDidUrl', message: `Invalid did url '${didUrl}'` }
-    const { did, path, query, fragment } = parsed
-
-    let parameterNames: string[]
-    try {
-      parameterNames = query === undefined ? [] : getDidUrlQueryParameterNames(query)
-    } catch {
-      return { error: 'invalidDidUrl', message: `Invalid percent-encoding in the query of did url '${didUrl}'` }
-    }
-
-    const unsupportedParameter = parameterNames.find((name) => UNSUPPORTED_DID_URL_PARAMETERS.includes(name))
-    if (unsupportedParameter) {
-      return {
-        error: 'featureNotSupported',
-        message: `The did url parameter '${unsupportedParameter}' is not supported`,
-      }
-    }
+    const parsed = this.parseForDereferencing(didUrl)
+    if ('error' in parsed) return parsed
+    const { did, path, fragment } = parsed
 
     const { didDocument, didDocumentMetadata, didResolutionMetadata } = await this.resolve(
       agentContext,

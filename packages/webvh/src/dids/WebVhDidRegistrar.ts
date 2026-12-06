@@ -169,8 +169,12 @@ export class WebVhDidRegistrar implements DidRegistrar {
       const log = didRecord.metadata.get(WebVhDidRecordMetadataKeys.DidLog) as DIDLog
       const domain = didRecord.getTag('domain') as string
       const activeUpdateKey = log[log.length - 1]?.parameters?.updateKeys?.[0] ?? log[0]?.parameters?.updateKeys?.[0]
-      const vm = didRecord.didDocument?.verificationMethod?.find((v) => v.publicKeyMultibase === activeUpdateKey)
-      const didDocumentKey = vm ? getDidDocumentKeyForVerificationMethod(vm, didRecord.keys) : undefined
+      const storedDidDocument = didRecord.didDocument
+      const vm = storedDidDocument?.verificationMethod?.find((v) => v.publicKeyMultibase === activeUpdateKey)
+      const didDocumentKey =
+        storedDidDocument && vm
+          ? getDidDocumentKeyForVerificationMethod(storedDidDocument, vm, didRecord.keys)
+          : undefined
       const storedUpdateKey = activeUpdateKey
         ? didRecord.metadata.get(WebVhDidRecordMetadataKeys.UpdateKeyKmsKeyIds)?.[activeUpdateKey]
         : undefined

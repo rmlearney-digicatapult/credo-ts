@@ -284,10 +284,24 @@ describe('DidsApi', () => {
 
     const [verificationMethodId] = verificationMethodIds(didDocumentFromLongFormDid)
     const fragment = verificationMethodId.slice(verificationMethodId.indexOf('#'))
+    const kmsKeyId = keys.find(({ didDocumentRelativeKeyId }) => didDocumentRelativeKeyId === fragment)?.kmsKeyId
+    expect(kmsKeyId).toBeDefined()
     for (const did of [shortFormDid, longFormDid]) {
-      const { verificationMethod } = await agent.dids.resolveVerificationMethodFromCreatedDidRecord(`${did}${fragment}`)
+      const { verificationMethod, publicJwk } = await agent.dids.resolveVerificationMethodFromCreatedDidRecord(
+        `${did}${fragment}`
+      )
       expect(verificationMethod.id).toBe(verificationMethodId)
+      // The short form binds the key stored on the record of the long form
+      expect(publicJwk.keyId).toBe(kmsKeyId)
     }
+
+    // A created did url only names a resource, so a query neither selects a version nor finds the fragment alone
+    await expect(
+      agent.dids.resolveVerificationMethodFromCreatedDidRecord(`${shortFormDid}?versionId=1${fragment}`)
+    ).rejects.toThrow('featureNotSupported')
+    await expect(
+      agent.dids.resolveVerificationMethodFromCreatedDidRecord(`${shortFormDid}?foo=bar${fragment}`)
+    ).rejects.toThrow('Unable to locate verification method')
   })
 
   test('import of a did:peer:4 requires the long form, and its document is resolved from it', async () => {

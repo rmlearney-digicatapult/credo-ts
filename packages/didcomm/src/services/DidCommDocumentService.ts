@@ -327,45 +327,21 @@ export class DidCommDocumentService {
   }
 
   public async resolveCreatedDidDocumentWithKeysByRecipientKey(agentContext: AgentContext, publicJwk: Kms.PublicJwk) {
-    let didRecord = await this.didRepository.findCreatedDidByRecipientKey(agentContext, publicJwk)
+    try {
+      return await this.didResolverService.resolveCreatedDidDocumentWithKeysByPublicJwk(agentContext, publicJwk)
+    } catch (error) {
+      if (!(error instanceof RecordNotFoundError) || !publicJwk.is(Kms.Ed25519PublicJwk)) throw error
 
-    // DIDComm v1 messages are sent with the Ed25519 key. However a did document may contain the X25519 key
-    // In that case we transform it to an X25519 key.
-    // The conversion fails when the bytes are not a valid Ed25519 point, for example X25519 bytes that a
-    // legacy ~service decorator presents as an Ed25519 verkey. The key is then not one of ours, so the
-    // caller must continue with the other lookups instead of failing on the conversion.
-    if (!didRecord && publicJwk.is(Kms.Ed25519PublicJwk)) {
-      let x25519PublicJwk: Kms.PublicJwk<Kms.X25519PublicJwk> | undefined
+      // DIDComm v1 sends the Ed25519 key, while the document may list its X25519 form. Bytes that are not an Ed25519
+      // point, such as X25519 bytes a legacy ~service decorator presents as a verkey, are not one of our keys.
+      let x25519PublicJwk: Kms.PublicJwk<Kms.X25519PublicJwk>
       try {
         x25519PublicJwk = publicJwk.convertTo(Kms.X25519PublicJwk)
       } catch {
-        // Not a valid Ed25519 point, so there is no X25519 counterpart to look up
+        throw error
       }
 
-      if (x25519PublicJwk) {
-        didRecord = await this.didRepository.findCreatedDidByRecipientKey(agentContext, x25519PublicJwk)
-      }
-    }
-
-    if (!didRecord) {
-      throw new RecordNotFoundError(`Created did for public jwk ${publicJwk.jwkTypeHumanDescription} not found`, {
-        recordType: DidRecord.type,
-      })
-    }
-
-    // The resolver of the method decides whether a stored document can be used instead of resolving the did
-    if (didRecord.didDocument && this.didResolverService.allowsLocalDidRecord(didRecord.did)) {
-      return {
-        keys: didRecord.keys,
-        didDocument: didRecord.didDocument,
-      }
-    }
-
-    const didDocument = await this.didResolverService.resolveDidDocument(agentContext, didRecord.did)
-
-    return {
-      keys: didRecord.keys,
-      didDocument,
+      return await this.didResolverService.resolveCreatedDidDocumentWithKeysByPublicJwk(agentContext, x25519PublicJwk)
     }
   }
 

@@ -1,16 +1,10 @@
 import { AgentContext } from '../../agent'
-import { CredoError, RecordNotFoundError } from '../../error'
+import { CredoError } from '../../error'
 import { injectable } from '../../plugins'
 import type { Query, QueryOptions } from '../../storage/StorageService'
 import { checkKmsKeyReferences, KeyManagementApi } from '../kms'
 import type { ImportDidOptions } from './DidsApiOptions'
 import { DidsModuleConfig } from './DidsModuleConfig'
-import {
-  type DidPurpose,
-  getDidDocumentKeyForVerificationMethod,
-  getPublicJwkFromVerificationMethod,
-  parseDid,
-} from './domain'
 import { getAlternativeDidsForPeerDid, isValidPeerDid } from './methods'
 import { isShortFormDidPeer4 } from './methods/peer/peerDidNumAlgo4'
 import { DidRecord, DidRepository } from './repository'
@@ -228,46 +222,26 @@ export class DidsApi {
     })
   }
 
-  public async resolveCreatedDidDocumentWithKeys(did: string) {
-    const [didRecord] = await this.didRepository.getCreatedDids(this.agentContext, { did })
-
-    if (!didRecord) {
-      throw new RecordNotFoundError(`Created did '${did}' not found`, { recordType: DidRecord.type })
-    }
-
-    // A stored document is in the form of the record, and the resolver of the method decides whether it can be used
-    if (didRecord.didDocument && didRecord.did === did && this.didResolverService.allowsLocalDidRecord(didRecord.did)) {
-      return {
-        keys: didRecord.keys,
-        didDocument: didRecord.didDocument,
-      }
-    }
-
-    const didDocument = await this.didResolverService.resolveDidDocument(this.agentContext, did)
-
-    return {
-      keys: didRecord.keys,
-      didDocument,
-    }
+  /**
+   * The document of a did this agent created, with the kms keys of its record. Throws when the agent did not create it.
+   */
+  public resolveCreatedDidDocumentWithKeys(did: string) {
+    return this.didResolverService.resolveCreatedDidDocumentWithKeys(this.agentContext, did)
   }
 
-  public async resolveVerificationMethodFromCreatedDidRecord(
+  /**
+   * The verification method a did url names in a did this agent created, listed under one of `allowedPurposes` when
+   * given, with its public key bound to the kms key of the record for signing.
+   */
+  public resolveVerificationMethodFromCreatedDidRecord(
     didUrl: string,
-    allowedPurposes?: Array<DidPurpose | 'verificationMethod'>
+    allowedPurposes?: DidDereferenceVerificationMethodOptions['allowedPurposes']
   ) {
-    const parsedDid = parseDid(didUrl)
-    const { didDocument, keys } = await this.resolveCreatedDidDocumentWithKeys(parsedDid.did)
-
-    const verificationMethod = didDocument.dereferenceKey(didUrl, allowedPurposes)
-    const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
-    const key = getDidDocumentKeyForVerificationMethod(verificationMethod, keys)
-    publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
-    publicJwk.kmsBackend = key?.kmsBackend
-
-    return {
-      verificationMethod,
-      publicJwk,
-    }
+    return this.didResolverService.resolveVerificationMethodFromCreatedDidRecord(
+      this.agentContext,
+      didUrl,
+      allowedPurposes
+    )
   }
 
   public get supportedResolverMethods() {
