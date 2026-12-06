@@ -8,6 +8,7 @@ import {
   DidsApi,
   EventEmitter,
   getAlternativeDidsForPeerDid,
+  getDidDocumentKeyForVerificationMethod,
   getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   InjectionSymbols,
@@ -19,6 +20,7 @@ import {
   JwtPayload,
   Kms,
   type Logger,
+  resolveDidUrlReference,
   utils,
   type VerificationMethod,
 } from '@credo-ts/core'
@@ -38,7 +40,7 @@ import { DidCommConnectionHangupReason, DidCommDidExchangeState } from '../model
 import type { DidCommConnectionRecord } from '../repository'
 import { DidCommConnectionMetadataKeys } from '../repository/DidCommConnectionMetadataTypes'
 import { DidCommConnectionService } from './DidCommConnectionService'
-import { addSharedDid, createPeerDidForV2OOB, toAbsoluteDidUrl } from './helpers'
+import { addSharedDid, createPeerDidForV2OOB } from './helpers'
 
 const FROM_PRIOR_CLAIMS = ['iss', 'sub', 'iat']
 
@@ -494,7 +496,7 @@ export class DidCommDidRotateV2Service {
     const { didDocument, keys } = await dids.resolveCreatedDidDocumentWithKeys(priorDid)
 
     const authVm = this.findAuthenticationVerificationMethod(didDocument)
-    const kmsKey = keys?.find(({ didDocumentRelativeKeyId }) => authVm.id.endsWith(didDocumentRelativeKeyId))
+    const kmsKey = getDidDocumentKeyForVerificationMethod(didDocument, authVm, keys)
     if (!kmsKey) {
       throw new CredoError(`No KMS key for authentication verification method '${authVm.id}' of '${priorDid}'`)
     }
@@ -514,7 +516,7 @@ export class DidCommDidRotateV2Service {
       payload,
       protectedHeaderOptions: {
         alg: publicJwk.signatureAlgorithm,
-        kid: toAbsoluteDidUrl(priorDid, authVm.id),
+        kid: resolveDidUrlReference(priorDid, authVm.id),
         typ: 'JWT',
       },
     })

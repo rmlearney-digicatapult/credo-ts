@@ -14,6 +14,7 @@ import {
   NewDidCommV2Service,
   NewDidCommV2ServiceEndpoint,
   PeerDidNumAlgo,
+  resolveDidUrlReference,
   TypedArrayEncoder,
 } from '@credo-ts/core'
 import { first, ReplaySubject, timeout } from 'rxjs'
@@ -69,7 +70,6 @@ import {
   createPeerDidFromServices,
   findOwnKeyAgreementKey,
   routingToServices,
-  toAbsoluteDidUrl,
   toKeyAgreement,
   toKeyAgreementDidUrl,
 } from '../services/helpers'
@@ -1367,7 +1367,7 @@ describe('DIDComm V2 Ending a Relationship E2E tests', () => {
           payload: JwtPayload.fromJson({ iss: aliceDid, iat: Math.floor(Date.now() / 1000), ...claims }),
           protectedHeaderOptions: {
             alg: getPublicJwkFromVerificationMethod(vm).signatureAlgorithm,
-            kid: toAbsoluteDidUrl(aliceDid, vm.id),
+            kid: resolveDidUrlReference(aliceDid, vm.id),
             ...(typ ? { typ } : {}),
           },
         })

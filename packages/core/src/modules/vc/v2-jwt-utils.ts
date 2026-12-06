@@ -8,9 +8,10 @@ import {
   getDidDocumentKeyForVerificationMethod,
   getPublicJwkFromVerificationMethod,
   parseDid,
+  resolveDidUrlReference,
   type VerificationMethod,
 } from '../dids'
-import { resolveDidUrlReference, tryParseDid } from '../dids/domain/parse'
+import { tryParseDid } from '../dids/domain/parse'
 import { type KnownJwaSignatureAlgorithm, type PublicJwk } from '../kms'
 import { extractKeyFromHolderBinding, parseHolderBindingFromCredential } from '../sd-jwt-vc/utils'
 import { CREDENTIALS_UNDEFINED_TERMS_V2_URL } from './constants'

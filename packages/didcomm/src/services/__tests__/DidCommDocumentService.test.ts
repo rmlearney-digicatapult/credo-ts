@@ -4,7 +4,6 @@ import {
   DidDocument,
   DidDocumentBuilder,
   DidKey,
-  DidRepository,
   DidResolverService,
   didDocumentToNumAlgo2Did,
   didDocumentToNumAlgo4Did,
@@ -28,13 +27,9 @@ import { DidCommDocumentService } from '../DidCommDocumentService'
 vi.mock('../../../../core/src/modules/dids/services/DidResolverService')
 const DidResolverServiceMock = DidResolverService as MockedClassConstructor<typeof DidResolverService>
 
-vi.mock('../../../../core/src/modules/dids/services/DidResolverService')
-const DidRepositoryMock = DidRepository as MockedClassConstructor<typeof DidRepository>
-
 describe('DidCommDocumentService', () => {
   let didCommDocumentService: DidCommDocumentService
   let didResolverService: DidResolverService
-  let didRepository: DidRepository
   let agentContext: AgentContext
 
   beforeEach(async () => {
@@ -48,8 +43,7 @@ describe('DidCommDocumentService', () => {
         return { verificationMethod, verificationMethodId, didDocument }
       }
     )
-    didRepository = new DidRepositoryMock()
-    didCommDocumentService = new DidCommDocumentService(didResolverService, didRepository)
+    didCommDocumentService = new DidCommDocumentService(didResolverService)
     agentContext = getAgentContext()
   })
 

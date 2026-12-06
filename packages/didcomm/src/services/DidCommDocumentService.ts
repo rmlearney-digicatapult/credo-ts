@@ -5,8 +5,6 @@ import {
   DidCommV2Service,
   type DidDocument,
   DidKey,
-  DidRecord,
-  DidRepository,
   DidResolverService,
   didToNumAlgo2DidDocument,
   didToNumAlgo4DidDocument,
@@ -19,9 +17,10 @@ import {
   parseDid,
   RecordNotFoundError,
   type ResolvedDidCommService,
+  resolveDidUrlReference,
   verkeyToPublicJwk,
 } from '@credo-ts/core'
-import { getServiceEndpointEntries, toAbsoluteDidUrl } from '../modules/connections/services/helpers'
+import { getServiceEndpointEntries } from '../modules/connections/services/helpers'
 import type { DidCommVersion } from '../util/didcommVersion'
 
 export interface GetSupportedDidCommVersionsFromDidDocResult {
@@ -32,11 +31,9 @@ export interface GetSupportedDidCommVersionsFromDidDocResult {
 @injectable()
 export class DidCommDocumentService {
   private didResolverService: DidResolverService
-  private didRepository: DidRepository
 
-  public constructor(didResolverService: DidResolverService, didRepository: DidRepository) {
+  public constructor(didResolverService: DidResolverService) {
     this.didResolverService = didResolverService
-    this.didRepository = didRepository
   }
 
   /**
@@ -98,14 +95,14 @@ export class DidCommDocumentService {
    * Resolves a routing key, which is the DID URL of a verification method.
    */
   private async resolveRoutingKey(agentContext: AgentContext, routingKey: string): Promise<Kms.PublicJwk> {
-    const { verificationMethod, didDocument } = await this.didResolverService.dereferenceVerificationMethod(
+    const { verificationMethod, verificationMethodId } = await this.didResolverService.dereferenceVerificationMethod(
       agentContext,
       routingKey,
       { allowedPurposes: ['authentication', 'keyAgreement'] }
     )
     const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
     if (!publicJwk.is(Kms.Ed25519PublicJwk)) {
-      publicJwk.keyId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
+      publicJwk.keyId = verificationMethodId
     }
     return publicJwk
   }
@@ -167,7 +164,7 @@ export class DidCommDocumentService {
         if (!publicJwk.is(Kms.Ed25519PublicJwk, Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) continue
         if (routingKeysByFingerprint.has(publicJwk.fingerprint)) continue
         if (!publicJwk.is(Kms.Ed25519PublicJwk)) {
-          publicJwk.keyId = toAbsoluteDidUrl(routingDoc.id, vm.id)
+          publicJwk.keyId = resolveDidUrlReference(routingDoc.id, vm.id)
         }
         routingKeysByFingerprint.set(publicJwk.fingerprint, publicJwk as Kms.PublicJwk<Kms.Ed25519PublicJwk>)
       }
@@ -299,7 +296,7 @@ export class DidCommDocumentService {
           if (!publicJwk.is(Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) {
             continue
           }
-          publicJwk.keyId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
+          publicJwk.keyId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
           recipientKeys.push(publicJwk)
         }
 
@@ -356,41 +353,5 @@ export class DidCommDocumentService {
 
       return await this.didResolverService.resolveCreatedDidDocumentWithKeysByPublicJwk(agentContext, x25519PublicJwk)
     }
-  }
-
-  /**
-   * Get DIDs we created (peer method) for resolving relative kid (e.g. #key-1).
-   */
-  public async getCreatedPeerDidStrings(agentContext: AgentContext): Promise<string[]> {
-    const created = await this.didRepository.getCreatedDids(agentContext, { method: 'peer' })
-    const dids = new Set<string>()
-    for (const rec of created) {
-      dids.add(rec.did)
-      for (const alt of rec.getTags().alternativeDids ?? []) {
-        dids.add(alt)
-      }
-    }
-    return [...dids]
-  }
-
-  /**
-   * Resolve our created DID by did string (e.g. from v2 OOB recipientDid).
-   * Used when findCreatedDidByRecipientKey fails (e.g. storage tag matching) but we know the did.
-   */
-  public async resolveCreatedDidDocumentWithKeysByDid(
-    agentContext: AgentContext,
-    did: string,
-    publicJwk: Kms.PublicJwk
-  ): Promise<{ didDocument: import('@credo-ts/core').DidDocument; keys?: import('@credo-ts/core').DidDocumentKey[] }> {
-    const didRecord = await this.didRepository.findCreatedDid(agentContext, did)
-    if (!didRecord) {
-      throw new RecordNotFoundError(`Created did for ${did} not found`, { recordType: DidRecord.type })
-    }
-    const didDocument =
-      didRecord.didDocument && didRecord.did === did && this.didResolverService.allowsLocalDidRecord(did)
-        ? didRecord.didDocument
-        : await this.didResolverService.resolveDidDocument(agentContext, did)
-    didDocument.findVerificationMethodByPublicKey(publicJwk)
-    return { didDocument, keys: didRecord.keys }
   }
 }

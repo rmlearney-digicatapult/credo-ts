@@ -9,6 +9,7 @@ import {
   getShortFormDidPeer4,
   injectable,
   Kms,
+  resolveDidUrlReference,
   utils,
 } from '@credo-ts/core'
 import type { DidCommEnvelopeKey, EnvelopeKeys } from '../DidCommEnvelopeService'
@@ -18,7 +19,6 @@ import { DidCommConnectionMetadataKeys } from '../modules/connections/repository
 import { getDidPeer4Addressing } from '../modules/connections/services/didPeer4ShortForm'
 import {
   findOwnKeyAgreementKey,
-  toAbsoluteDidUrl,
   toDidUrlOfDid,
   toKeyAgreement,
   toKeyAgreementDidUrl,
@@ -434,7 +434,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
   ): { publicJwk: DidCommEnvelopeKey; skid: string } | undefined {
     try {
       const { id } = didDocument.findVerificationMethodByPublicKey(recipientKey, ['keyAgreement'])
-      return { publicJwk: recipientKey, skid: toAbsoluteDidUrl(didDocument.id, id) }
+      return { publicJwk: recipientKey, skid: resolveDidUrlReference(didDocument.id, id) }
     } catch {
       return undefined
     }

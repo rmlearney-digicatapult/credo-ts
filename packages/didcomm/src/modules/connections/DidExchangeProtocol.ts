@@ -8,6 +8,7 @@ import {
   DidsApi,
   findMatchingEd25519Key,
   getAlternativeDidsForPeerDid,
+  getDidDocumentKeyForVerificationMethod,
   getLongFormDidPeer4,
   getNumAlgoFromPeerDid,
   getPublicJwkFromVerificationMethod,
@@ -138,9 +139,7 @@ export class DidExchangeProtocol {
       .filter(({ publicJwk }) => publicJwk.is(Kms.Ed25519PublicJwk))
       .map(({ publicJwk, verificationMethod }) => {
         // Bind the kmsKeyIds
-        const key = keys?.find(({ didDocumentRelativeKeyId }) =>
-          verificationMethod.id.endsWith(didDocumentRelativeKeyId)
-        )
+        const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
 
         publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
         publicJwk.kmsBackend = key?.kmsBackend
@@ -336,8 +335,10 @@ export class DidExchangeProtocol {
           if (!signingKey?.publicJwk.is(Kms.Ed25519PublicJwk)) continue
           if (invitationRecipientKeys.some((key) => key.fingerprint === signingKey.publicJwk.fingerprint)) continue
 
-          const key = resolved.keys?.find(({ didDocumentRelativeKeyId }) =>
-            signingKey.verificationMethod.id.endsWith(didDocumentRelativeKeyId)
+          const key = getDidDocumentKeyForVerificationMethod(
+            resolved.didDocument,
+            signingKey.verificationMethod,
+            resolved.keys
           )
 
           signingKey.publicJwk.keyId = key?.kmsKeyId ?? signingKey.publicJwk.legacyKeyId

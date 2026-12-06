@@ -7,11 +7,13 @@ import {
   didToNumAlgo2DidDocument,
   didToNumAlgo4DidDocument,
   EventEmitter,
+  getDidDocumentKeyForVerificationMethod,
   getPublicJwkFromVerificationMethod,
   injectable,
   Kms,
   MessageValidator,
   type ResolvedDidCommService,
+  resolveDidUrlReference,
   utils,
   verkeyToDidKey,
 } from '@credo-ts/core'
@@ -45,7 +47,6 @@ import { DidCommConnectionMetadataKeys } from './modules/connections/repository/
 import {
   findOwnKeyAgreementKey,
   getServiceEndpointEntries,
-  toAbsoluteDidUrl,
   toDidUrlOfDid,
   toKeyAgreement,
 } from './modules/connections/services/helpers'
@@ -397,7 +398,7 @@ export class DidCommMessageSender {
       .findVerificationMethodsByPurpose(['authentication'])
       .map((verificationMethod) => {
         const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
-        const key = keys?.find((key) => verificationMethod.id.endsWith(key.didDocumentRelativeKeyId))
+        const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
         const kmsKeyId = key?.kmsKeyId
 
         // Set stored key id, or fallback to legacy key id
@@ -463,7 +464,7 @@ export class DidCommMessageSender {
             `Unable to determine DIDComm v2 sender key for did ${connection.did}, no keyAgreement key`
           )
         }
-        return toAbsoluteDidUrl(didDocument.id, kaVm?.id ?? senderVerificationMethod.verificationMethod.id)
+        return resolveDidUrlReference(didDocument.id, kaVm?.id ?? senderVerificationMethod.verificationMethod.id)
       })(),
       connectionDid
     )
@@ -854,7 +855,7 @@ export class DidCommMessageSender {
                     (!isV2Connection && publicJwk.is(Kms.Ed25519PublicJwk))
                   ) {
                     seen.add(verificationMethod.id)
-                    publicJwk.keyId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
+                    publicJwk.keyId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
                     recipientKeys.push(publicJwk)
                   }
                 }

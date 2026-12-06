@@ -10,6 +10,7 @@ import {
   Kms,
   NewDidCommV2Service,
   NewDidCommV2ServiceEndpoint,
+  resolveDidUrlReference,
   TypedArrayEncoder,
   utils,
 } from '@credo-ts/core'
@@ -19,11 +20,7 @@ import { getAgentOptions } from '../../../../core/tests/helpers'
 import { DidCommTrustPingMessage } from '../../modules/connections/messages'
 import { DidCommDidExchangeRole, DidCommDidExchangeState } from '../../modules/connections/models'
 import { DidCommConnectionRecord } from '../../modules/connections/repository'
-import {
-  findOwnKeyAgreementKey,
-  toAbsoluteDidUrl,
-  toKeyAgreementDidUrl,
-} from '../../modules/connections/services/helpers'
+import { findOwnKeyAgreementKey, toKeyAgreementDidUrl } from '../../modules/connections/services/helpers'
 import { DidCommMediatorService } from '../../modules/routing/services/DidCommMediatorService'
 import { DidCommDocumentService } from '../../services/DidCommDocumentService'
 import {
@@ -699,7 +696,7 @@ describe('DidCommV2Envelope', () => {
         .signPlaintext(
           agent.context,
           { id: utils.uuid(), type: DidCommTrustPingMessage.type.messageTypeUri, ...plaintext },
-          { key: { keyId: signingKeyId }, kid: toAbsoluteDidUrl(didDocument.id, authentication.id), alg: 'EdDSA' }
+          { key: { keyId: signingKeyId }, kid: resolveDidUrlReference(didDocument.id, authentication.id), alg: 'EdDSA' }
         )
     }
 

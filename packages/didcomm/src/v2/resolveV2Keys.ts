@@ -4,6 +4,7 @@ import {
   DidKey,
   DidResolverService,
   DidsApi,
+  getDidDocumentKeyForVerificationMethod,
   getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   injectable,
@@ -11,12 +12,9 @@ import {
   Kms,
   parseDid,
   RecordNotFoundError,
+  resolveDidUrlReference,
 } from '@credo-ts/core'
-import {
-  getResolvedDidcommServiceWithSigningKeyId,
-  toAbsoluteDidUrl,
-  toKeyAgreement,
-} from '../modules/connections/services/helpers'
+import { getResolvedDidcommServiceWithSigningKeyId, toKeyAgreement } from '../modules/connections/services/helpers'
 import { DidCommOutOfBandRole } from '../modules/oob/domain/DidCommOutOfBandRole'
 import { DidCommOutOfBandRepository } from '../modules/oob/repository/DidCommOutOfBandRepository'
 import { DidCommOutOfBandRecordMetadataKeys } from '../modules/oob/repository/outOfBandRecordMetadataTypes'
@@ -97,8 +95,8 @@ export class DidCommV2KeyResolver {
    * Resolve the sender key and the sender DID from skid (DID URL).
    *
    * A peer may name its did:peer:4 in the short form after it sent the long form. The short form resolves
-   * from the stored long form, which its document names in `alsoKnownAs`. A skid without a fragment must be a bare DID,
-   * as a query could select another version of its document.
+   * from the stored long form, which its document names in `alsoKnownAs`. A bare DID as skid takes the only keyAgreement
+   * key of its document.
    */
   public async resolveSender(agentContext: AgentContext, skid: string): Promise<ResolvedSender | null> {
     if (!skid.startsWith('did:')) return null
@@ -108,7 +106,7 @@ export class DidCommV2KeyResolver {
       let senderJwk: Kms.PublicJwk | undefined
       let vmId: string | undefined
 
-      if (skid.includes('#')) {
+      if (parseDid(skid).did !== skid) {
         const dereferenced = await this.didResolverService.dereferenceVerificationMethod(agentContext, skid, {
           allowedPurposes: ['keyAgreement'],
         })
@@ -116,7 +114,6 @@ export class DidCommV2KeyResolver {
         senderJwk = getPublicJwkFromVerificationMethod(dereferenced.verificationMethod)
         vmId = dereferenced.verificationMethod.id
       } else {
-        if (parseDid(skid).did !== skid) return null
         didDocument = await this.didResolverService.resolveDidDocument(agentContext, skid)
         const kaVms = didDocument.keyAgreement
         if (kaVms?.length === 1) {
@@ -129,10 +126,9 @@ export class DidCommV2KeyResolver {
 
       if (!senderJwk) return null
 
-      // The rest of the agent names a did:peer:4 by its long form, also when the skid has the short form, and any
-      // other did by the id of its document, as the skid can also have a query
+      // The rest of the agent names a did:peer:4 by its long form, also when the skid has the short form
       const senderDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
-      if (vmId) senderJwk.keyId = toAbsoluteDidUrl(senderDid, vmId)
+      if (vmId) senderJwk.keyId = resolveDidUrlReference(senderDid, vmId)
       return { publicJwk: senderJwk, did: senderDid }
     } catch {
       return null
@@ -181,7 +177,7 @@ export class DidCommV2KeyResolver {
       const verificationMethod = didDocument.getVerificationMethod(keyRef, ['keyAgreement'])
       const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
 
-      const key = keys?.find(({ didDocumentRelativeKeyId }) => verificationMethod.id.endsWith(didDocumentRelativeKeyId))
+      const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
 
       const keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
       return {
@@ -267,7 +263,7 @@ export class DidCommV2KeyResolver {
 
         if (vmJwk.fingerprint !== kidPublicJwk.fingerprint) continue
 
-        const key = keys?.find(({ didDocumentRelativeKeyId }) => vm.id.endsWith(didDocumentRelativeKeyId))
+        const key = getDidDocumentKeyForVerificationMethod(didDocument, vm, keys)
         const keyId = key?.kmsKeyId ?? vmJwk.legacyKeyId
         return { recipientKey: toKeyAgreementWithKeyId(vmJwk, keyId, key?.kmsBackend), matchedKid: kid }
       }
