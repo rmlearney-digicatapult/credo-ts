@@ -26,8 +26,8 @@ import {
   NewDidCommV2ServiceEndpoint,
   PeerDidNumAlgo,
   type ResolvedDidCommService,
-  resolveDidUrlReference,
   TypedArrayEncoder,
+  toAbsoluteDidUrl,
 } from '@credo-ts/core'
 import { convertPublicKeyToX25519 } from '@stablelib/ed25519'
 import { DidCommModuleConfig } from '../../../DidCommModuleConfig'
@@ -122,7 +122,7 @@ export function findOwnKeyAgreementKey(
 
       jwk.keyId = key.kmsKeyId
       jwk.kmsBackend = key.kmsBackend
-      return { publicJwk: jwk, didUrl: resolveDidUrlReference(didDocument.id, vm.id) }
+      return { publicJwk: jwk, didUrl: toAbsoluteDidUrl(didDocument.id, vm.id) }
     } catch {}
   }
   return undefined

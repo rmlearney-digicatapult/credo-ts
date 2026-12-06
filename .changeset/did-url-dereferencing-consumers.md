@@ -9,7 +9,7 @@ Credo now uses `DidsApi.dereferenceVerificationMethod` in core, DIDComm and Open
 In `@credo-ts/didcomm`:
 
 - `DidCommDocumentService.resolveServicesFromDid` and `getSupportedDidCommVersionsFromDidDoc` now throw when the DID document has two services with the id a DID URL names.
-- The KMS key of a verification method of our own DIDs is found by its absolute id, as in core, instead of by the end of its id. Key ids DIDComm builds from a verification method are resolved against the DID as RFC 3986 describes, instead of always as a fragment, and the `toAbsoluteDidUrl` helper is removed.
+- The KMS key of a verification method of our own DIDs is found by its absolute id, as in core, instead of by the end of its id. Key ids DIDComm builds from a verification method use core's `toAbsoluteDidUrl`, which handles a path or query id as RFC 3986 describes, instead of DIDComm's helper of the same name, which made every relative id a fragment and is removed.
 - A `skid` that names a key with a query instead of a fragment is resolved; before, only a fragment or a bare DID was.
 - `DidCommDocumentService.getCreatedPeerDidStrings` and `resolveCreatedDidDocumentWithKeysByDid`, which nothing used, are removed, and its constructor no longer takes a `DidRepository`.
 

@@ -12,7 +12,7 @@ import {
   Kms,
   parseDid,
   RecordNotFoundError,
-  resolveDidUrlReference,
+  toAbsoluteDidUrl,
 } from '@credo-ts/core'
 import { getResolvedDidcommServiceWithSigningKeyId, toKeyAgreement } from '../modules/connections/services/helpers'
 import { DidCommOutOfBandRole } from '../modules/oob/domain/DidCommOutOfBandRole'
@@ -128,7 +128,7 @@ export class DidCommV2KeyResolver {
 
       // The rest of the agent names a did:peer:4 by its long form, also when the skid has the short form
       const senderDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
-      if (vmId) senderJwk.keyId = resolveDidUrlReference(senderDid, vmId)
+      if (vmId) senderJwk.keyId = toAbsoluteDidUrl(senderDid, vmId)
       return { publicJwk: senderJwk, did: senderDid }
     } catch {
       return null

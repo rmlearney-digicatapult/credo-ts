@@ -8,7 +8,7 @@ import {
   getDidDocumentKeyForVerificationMethod,
   getPublicJwkFromVerificationMethod,
   parseDid,
-  resolveDidUrlReference,
+  toAbsoluteDidUrl,
   type VerificationMethod,
 } from '../dids'
 import { tryParseDid } from '../dids/domain/parse'
@@ -100,7 +100,7 @@ export async function resolvePresentationSigner(
     .findVerificationMethodsByPurpose(['authentication'])
     .filter(
       (method) =>
-        method.controller === signerDid && tryParseDid(resolveDidUrlReference(signerDid, method.id))?.did === signerDid
+        method.controller === signerDid && tryParseDid(toAbsoluteDidUrl(signerDid, method.id))?.did === signerDid
     )
   // A did record without keys predates kms key ids, and signs with the legacy key id. A record with keys can miss
   // methods from before them (a cheqd did updated since), so only a method a credential is bound to may use it then.
@@ -176,7 +176,7 @@ export async function resolvePresentationSigner(
     publicJwk,
     cnf: {
       // Some DID documents (e.g. did:peer:4) use relative ids, while a cnf kid is always absolute
-      kid: resolveDidUrlReference(signerDid, selectedMethod.id),
+      kid: toAbsoluteDidUrl(signerDid, selectedMethod.id),
     },
   }
 }

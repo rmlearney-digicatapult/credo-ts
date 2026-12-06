@@ -10,8 +10,8 @@ import {
   Kms,
   NewDidCommV2Service,
   NewDidCommV2ServiceEndpoint,
-  resolveDidUrlReference,
   TypedArrayEncoder,
+  toAbsoluteDidUrl,
   utils,
 } from '@credo-ts/core'
 import { Agent } from '../../../../core/src/agent/Agent'
@@ -696,7 +696,7 @@ describe('DidCommV2Envelope', () => {
         .signPlaintext(
           agent.context,
           { id: utils.uuid(), type: DidCommTrustPingMessage.type.messageTypeUri, ...plaintext },
-          { key: { keyId: signingKeyId }, kid: resolveDidUrlReference(didDocument.id, authentication.id), alg: 'EdDSA' }
+          { key: { keyId: signingKeyId }, kid: toAbsoluteDidUrl(didDocument.id, authentication.id), alg: 'EdDSA' }
         )
     }
 

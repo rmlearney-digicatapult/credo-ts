@@ -17,7 +17,7 @@ import {
   parseDid,
   RecordNotFoundError,
   type ResolvedDidCommService,
-  resolveDidUrlReference,
+  toAbsoluteDidUrl,
   verkeyToPublicJwk,
 } from '@credo-ts/core'
 import { getServiceEndpointEntries } from '../modules/connections/services/helpers'
@@ -164,7 +164,7 @@ export class DidCommDocumentService {
         if (!publicJwk.is(Kms.Ed25519PublicJwk, Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) continue
         if (routingKeysByFingerprint.has(publicJwk.fingerprint)) continue
         if (!publicJwk.is(Kms.Ed25519PublicJwk)) {
-          publicJwk.keyId = resolveDidUrlReference(routingDoc.id, vm.id)
+          publicJwk.keyId = toAbsoluteDidUrl(routingDoc.id, vm.id)
         }
         routingKeysByFingerprint.set(publicJwk.fingerprint, publicJwk as Kms.PublicJwk<Kms.Ed25519PublicJwk>)
       }
@@ -296,7 +296,7 @@ export class DidCommDocumentService {
           if (!publicJwk.is(Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) {
             continue
           }
-          publicJwk.keyId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
+          publicJwk.keyId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
           recipientKeys.push(publicJwk)
         }
 

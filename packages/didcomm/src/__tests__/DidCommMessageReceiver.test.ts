@@ -1,4 +1,4 @@
-import { getShortFormDidPeer4, JsonEncoder, resolveDidUrlReference, utils } from '@credo-ts/core'
+import { getShortFormDidPeer4, JsonEncoder, toAbsoluteDidUrl, utils } from '@credo-ts/core'
 import { firstValueFrom } from 'rxjs'
 import { Agent } from '../../../core/src/agent/Agent'
 import { type EventReplaySubject, setupEventReplaySubjects } from '../../../core/tests'
@@ -34,7 +34,7 @@ const signAs = async (
   if (!signingKeyId) throw new Error(`No authentication key in ${signerDid}`)
 
   // `from` and `kid` name the signer in the form of `signerDid`, which can be the short form of a did:peer:4
-  const kid = toDidUrlOfDid(resolveDidUrlReference(didDocument.id, authentication.id), signerDid)
+  const kid = toDidUrlOfDid(toAbsoluteDidUrl(didDocument.id, authentication.id), signerDid)
   return agent.dependencyManager
     .resolve(DidCommV2EnvelopeService)
     .signPlaintext(

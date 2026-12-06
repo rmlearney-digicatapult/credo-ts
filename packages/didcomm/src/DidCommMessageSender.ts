@@ -13,7 +13,7 @@ import {
   Kms,
   MessageValidator,
   type ResolvedDidCommService,
-  resolveDidUrlReference,
+  toAbsoluteDidUrl,
   utils,
   verkeyToDidKey,
 } from '@credo-ts/core'
@@ -464,7 +464,7 @@ export class DidCommMessageSender {
             `Unable to determine DIDComm v2 sender key for did ${connection.did}, no keyAgreement key`
           )
         }
-        return resolveDidUrlReference(didDocument.id, kaVm?.id ?? senderVerificationMethod.verificationMethod.id)
+        return toAbsoluteDidUrl(didDocument.id, kaVm?.id ?? senderVerificationMethod.verificationMethod.id)
       })(),
       connectionDid
     )
@@ -855,7 +855,7 @@ export class DidCommMessageSender {
                     (!isV2Connection && publicJwk.is(Kms.Ed25519PublicJwk))
                   ) {
                     seen.add(verificationMethod.id)
-                    publicJwk.keyId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
+                    publicJwk.keyId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
                     recipientKeys.push(publicJwk)
                   }
                 }

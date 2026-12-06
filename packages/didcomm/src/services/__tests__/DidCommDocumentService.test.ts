@@ -16,8 +16,8 @@ import {
   NewDidCommV2Service,
   NewDidCommV2ServiceEndpoint,
   RecordNotFoundError,
-  resolveDidUrlReference,
   TypedArrayEncoder,
+  toAbsoluteDidUrl,
   verkeyToPublicJwk,
 } from '@credo-ts/core'
 import type { MockedClassConstructor } from '../../../../../tests/types'
@@ -39,7 +39,7 @@ describe('DidCommDocumentService', () => {
       async (agentContext, didUrl, { allowedPurposes } = {}) => {
         const didDocument = await didResolverService.resolveDidDocument(agentContext, didUrl)
         const verificationMethod = didDocument.getVerificationMethod(didUrl, allowedPurposes)
-        const verificationMethodId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
+        const verificationMethodId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
         return { verificationMethod, verificationMethodId, didDocument }
       }
     )
