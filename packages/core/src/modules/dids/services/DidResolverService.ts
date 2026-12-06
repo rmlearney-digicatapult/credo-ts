@@ -6,8 +6,14 @@ import { inject, injectable } from '../../../plugins'
 import { JsonTransformer } from '../../../utils'
 import { CacheModuleConfig } from '../../cache'
 import type { PublicJwk } from '../../kms'
+import { DidDereferencingError } from '../DidDereferencingError'
 import { DidsModuleConfig } from '../DidsModuleConfig'
-import { DidDocument, getDidDocumentKeyForVerificationMethod, getPublicJwkFromVerificationMethod } from '../domain'
+import {
+  DidDocument,
+  getDidDocumentKeyForVerificationMethod,
+  getPublicJwkFromVerificationMethod,
+  type VerificationMethod,
+} from '../domain'
 import type { DidResolver } from '../domain/DidResolver'
 import { getDidUrlQueryParameterNames, parseDid, resolveDidUrlReference, tryParseDid } from '../domain/parse'
 import { DidRecord, DidRepository } from '../repository'
@@ -218,11 +224,15 @@ export class DidResolverService {
     const resolved = await this.resolveForDereferencing(agentContext, didUrl, options)
     // The same message as resolveDidDocument, which migrated callers used before
     if ('error' in resolved) {
-      throw new CredoError(`Unable to resolve did document for did '${didUrl}': ${resolved.error} ${resolved.message}`)
+      throw new DidDereferencingError(
+        `Unable to resolve did document for did '${didUrl}': ${resolved.error} ${resolved.message}`,
+        resolved.error,
+        didUrl
+      )
     }
 
     const { didDocument, resourceId } = resolved
-    const verificationMethod = didDocument.dereferenceKey(resourceId, allowedPurposes)
+    const verificationMethod = this.getVerificationMethod(didDocument, resourceId, didUrl, allowedPurposes)
     // The id as written in the document can be relative
     const verificationMethodId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
 
@@ -240,11 +250,15 @@ export class DidResolverService {
   ) {
     const parsed = this.parseForDereferencing(didUrl)
     if ('error' in parsed) {
-      throw new CredoError(`Unable to dereference did url '${didUrl}': ${parsed.error} ${parsed.message}`)
+      throw new DidDereferencingError(
+        `Unable to dereference did url '${didUrl}': ${parsed.error} ${parsed.message}`,
+        parsed.error,
+        didUrl
+      )
     }
 
     const { didDocument, keys } = await this.resolveCreatedDidDocumentWithKeys(agentContext, parsed.did)
-    const verificationMethod = didDocument.dereferenceKey(didUrl, allowedPurposes)
+    const verificationMethod = this.getVerificationMethod(didDocument, didUrl, didUrl, allowedPurposes)
     const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
     const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
     publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
@@ -282,6 +296,26 @@ export class DidResolverService {
     }
 
     return this.resolveCreatedDidDocumentWithKeys(agentContext, didRecord.did)
+  }
+
+  /** Looks up a verification method, with the document's own error message for a conflict or an id it lacks. */
+  private getVerificationMethod(
+    didDocument: DidDocument,
+    resourceId: string,
+    didUrl: string,
+    allowedPurposes: DidDereferenceVerificationMethodOptions['allowedPurposes']
+  ): VerificationMethod {
+    try {
+      didDocument.findResourceById(resourceId)
+    } catch (error) {
+      throw new DidDereferencingError(error.message, 'invalidDidDocument', didUrl, { cause: error })
+    }
+
+    try {
+      return didDocument.dereferenceKey(resourceId, allowedPurposes)
+    } catch (error) {
+      throw new DidDereferencingError(error.message, 'notFound', didUrl, { cause: error })
+    }
   }
 
   /** Parses a did url for dereferencing, rejecting a parameter that dereferencing does not support. */

@@ -1,3 +1,4 @@
+export * from './DidDereferencingError'
 export * from './DidsApi'
 export * from './DidsApiOptions'
 export * from './DidsModule'

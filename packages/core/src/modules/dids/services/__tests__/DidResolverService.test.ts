@@ -2,6 +2,7 @@ import { getAgentConfig, getAgentContext, mockFunction } from '../../../../../te
 import { JsonTransformer } from '../../../../utils/JsonTransformer'
 import { CacheModuleConfig, InMemoryLruCache } from '../../../cache'
 import didKeyEd25519Fixture from '../../__tests__/__fixtures__/didKeyEd25519.json'
+import { DidDereferencingError } from '../../DidDereferencingError'
 import { DidsModuleConfig, type DidsModuleConfigOptions } from '../../DidsModuleConfig'
 import type { DidResolver } from '../../domain'
 import { DidDocument, DidDocumentRole } from '../../domain'
@@ -710,6 +711,38 @@ describe('DidResolverService', () => {
       `${did}?#key`,
     ])('returns notFound for %s', async (didUrl) => {
       expect(await service.dereference(context, didUrl)).toEqual(error('notFound'))
+    })
+
+    it.each([
+      ['invalidDidUrl', 'did:__Asd:asdfa', undefined],
+      ['featureNotSupported', `${did}?versionId=2#key`, undefined],
+      ['notFound', `${did}#missing`, undefined],
+      ['notFound', `${did}#key`, ['keyAgreement' as const]],
+      ['invalidDidDocument', `${did}#twice`, undefined],
+    ])('throws a DidDereferencingError with code %s for %s', async (code, didUrl, allowedPurposes) => {
+      const result = service.dereferenceVerificationMethod(context, didUrl, { allowedPurposes })
+
+      await expect(result).rejects.toBeInstanceOf(DidDereferencingError)
+      await expect(result).rejects.toMatchObject({ code, didUrl })
+    })
+
+    it('throws a DidDereferencingError with the code of a failed resolution', async () => {
+      resolve.mockResolvedValue({
+        didDocument: null,
+        didDocumentMetadata: {},
+        didResolutionMetadata: { error: 'deactivatedByMethod', message: 'gone' },
+      })
+
+      await expect(service.dereferenceVerificationMethod(context, `${did}#key`)).rejects.toMatchObject({
+        code: 'deactivatedByMethod',
+      })
+    })
+
+    it('throws a DidDereferencingError for a created did url with an unsupported parameter, before looking it up', async () => {
+      await expect(
+        service.resolveVerificationMethodFromCreatedDidRecord(context, `${did}?versionId=2#key`)
+      ).rejects.toMatchObject({ code: 'featureNotSupported' })
+      expect(getCreatedDids).not.toHaveBeenCalled()
     })
 
     it('returns invalidDidDocument for conflicting definitions', async () => {
