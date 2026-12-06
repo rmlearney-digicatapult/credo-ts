@@ -21,7 +21,7 @@ import type {
 } from '../types'
 
 // DID Core defines these to select a version, build a service endpoint url or check integrity, which dereferencing does
-// not do yet
+// not yet support
 const UNSUPPORTED_DID_URL_PARAMETERS = ['versionId', 'versionTime', 'service', 'relativeRef', 'hl']
 
 @injectable()
@@ -83,11 +83,10 @@ export class DidResolverService {
     } = options
     const { cacheKey, cacheScope } = this.getCacheKeyAndScope(parsed)
 
-    // A query can select another version of the document. The cache and local record only hold the current one, and
-    // which parameters a did method reads is not known here.
-    const hasQuery = parsed.query !== undefined
+    // A path or query may select another version, but the cache and local record hold only the current one
+    const hasSelector = parsed.path !== undefined || parsed.query !== undefined
 
-    if (resolver.allowsCaching && useCache && !hasQuery) {
+    if (resolver.allowsCaching && useCache && !hasSelector) {
       const cache = agentContext.dependencyManager.resolve(CacheModuleConfig).cache
       const cachedDidDocument = await cache.get<DidResolutionResult & { didDocument: Record<string, unknown> }>(
         agentContext,
@@ -108,7 +107,7 @@ export class DidResolverService {
     }
 
     // TODO: we should store the document for future reference
-    if (resolver.allowsLocalDidRecord && useLocalCreatedDidRecord && !hasQuery) {
+    if (resolver.allowsLocalDidRecord && useLocalCreatedDidRecord && !hasSelector) {
       // TODO: did should have tag whether a did document is present in the did record
       const [didRecord] = await this.didRepository.getCreatedDids(agentContext, {
         did: parsed.did,
@@ -142,7 +141,7 @@ export class DidResolverService {
       },
     }
 
-    if (resolutionResult.didDocument && resolver.allowsCaching && persistInCache && !hasQuery) {
+    if (resolutionResult.didDocument && resolver.allowsCaching && persistInCache && !hasSelector) {
       const cache = agentContext.dependencyManager.resolve(CacheModuleConfig).cache
       await cache.set(
         agentContext,
@@ -187,11 +186,11 @@ export class DidResolverService {
       contentMetadata: {},
     })
 
-    const resolved = await this.resolveForDereferencing(agentContext, didUrl, options.resolutionOptions)
+    const resolved = await this.resolveForDereferencing(agentContext, didUrl, options)
     if ('error' in resolved) return failed(resolved.error, resolved.message)
-    const { didDocument, didDocumentMetadata, did } = resolved
+    const { didDocument, didDocumentMetadata, resourceId } = resolved
 
-    if (didUrl === did) {
+    if (resourceId === didDocument.id) {
       return {
         dereferencingMetadata: { contentType: 'application/did+ld+json' },
         contentStream: didDocument,
@@ -201,7 +200,7 @@ export class DidResolverService {
 
     let resource: ReturnType<DidDocument['findResourceById']>
     try {
-      resource = didDocument.findResourceById(didUrl)
+      resource = didDocument.findResourceById(resourceId)
     } catch (error) {
       return failed('invalidDidDocument', error.message)
     }
@@ -213,32 +212,34 @@ export class DidResolverService {
   public async dereferenceVerificationMethod(
     agentContext: AgentContext,
     didUrl: string,
-    { allowedPurposes, resolutionOptions }: DidDereferenceVerificationMethodOptions = {}
+    { allowedPurposes, ...options }: DidDereferenceVerificationMethodOptions = {}
   ) {
-    const resolved = await this.resolveForDereferencing(agentContext, didUrl, resolutionOptions)
+    const resolved = await this.resolveForDereferencing(agentContext, didUrl, options)
     // The same message as resolveDidDocument, which migrated callers used before
     if ('error' in resolved) {
       throw new CredoError(`Unable to resolve did document for did '${didUrl}': ${resolved.error} ${resolved.message}`)
     }
 
-    const { didDocument } = resolved
-    return { verificationMethod: didDocument.dereferenceKey(didUrl, allowedPurposes), didDocument }
+    const { didDocument, resourceId } = resolved
+    return { verificationMethod: didDocument.dereferenceKey(resourceId, allowedPurposes), didDocument }
   }
 
   /**
-   * Resolves a did url once for dereferencing, after checking it has no parameter that dereferencing does not support.
+   * Resolves a did url once for dereferencing and returns the id it names in the document. With document selection the
+   * whole did url is tried first, then, without a path, its fragment; a fragment after a path is not supported.
+   * https://www.w3.org/TR/did-1.0/#did-url-dereferencing
    */
   private async resolveForDereferencing(
     agentContext: AgentContext,
     didUrl: string,
-    resolutionOptions?: DidResolutionOptions
+    { resolutionOptions, allowDocumentSelection }: DidDereferencingOptions
   ): Promise<
-    | { didDocument: DidDocument; didDocumentMetadata: DidDocumentMetadata; did: string }
+    | { didDocument: DidDocument; didDocumentMetadata: DidDocumentMetadata; resourceId: string }
     | { error: string; message?: string }
   > {
     const parsed = tryParseDid(didUrl)
     if (!parsed) return { error: 'invalidDidUrl', message: `Invalid did url '${didUrl}'` }
-    const { did, query } = parsed
+    const { did, path, query, fragment } = parsed
 
     let parameterNames: string[]
     try {
@@ -257,14 +258,27 @@ export class DidResolverService {
 
     const { didDocument, didDocumentMetadata, didResolutionMetadata } = await this.resolve(
       agentContext,
-      didUrl,
+      allowDocumentSelection ? didUrl : did,
       resolutionOptions
     )
     if (!didDocument) {
       return { error: didResolutionMetadata.error ?? 'notFound', message: didResolutionMetadata.message }
     }
 
-    return { didDocument, didDocumentMetadata, did }
+    // A conflicting definition of the whole did url counts as found, so the caller's lookup reports the conflict
+    const hasWholeDidUrl = () => {
+      try {
+        return didDocument.findResourceById(didUrl) !== undefined
+      } catch {
+        return true
+      }
+    }
+    if (!allowDocumentSelection || fragment === undefined || hasWholeDidUrl()) {
+      return { didDocument, didDocumentMetadata, resourceId: didUrl }
+    }
+    if (path) return { error: 'featureNotSupported', message: 'A fragment after a path is not supported' }
+
+    return { didDocument, didDocumentMetadata, resourceId: `${did}#${fragment}` }
   }
 
   public async invalidateCacheForDid(agentContext: AgentContext, did: string) {

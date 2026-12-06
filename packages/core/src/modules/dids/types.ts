@@ -61,6 +61,12 @@ export interface DidResolutionResult {
 
 export interface DidDereferencingOptions {
   resolutionOptions?: DidResolutionOptions
+
+  /**
+   * Let the path and query select the document (DID Core two-step dereferencing). Set only when the caller trusts the DID
+   * URL to choose one. Otherwise only the DID is resolved and the whole DID URL is an id in its document.
+   */
+  allowDocumentSelection?: boolean
 }
 
 export interface DidDereferenceVerificationMethodOptions extends DidDereferencingOptions {

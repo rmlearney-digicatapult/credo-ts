@@ -504,6 +504,8 @@ describe('DidResolverService', () => {
           { id: '#twice', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-first' },
           { id: 'keys/1', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-path' },
           { id: `${did}?key=2`, type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-query' },
+          { id: '?key=2#a', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-query-fragment' },
+          { id: '#a', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-a' },
         ],
         authentication: [
           '#key',
@@ -563,32 +565,91 @@ describe('DidResolverService', () => {
       expect(resolve).not.toHaveBeenCalled()
     })
 
-    it.each([`${did}?versionNumber=2`, `${did}?versionNumber=2#key`])(
-      'passes %s to the resolver, and returns notFound as no method can dereference its own parameter yet',
-      async (didUrl) => {
-        expect(await service.dereference(context, didUrl)).toEqual(error('notFound'))
-        await expect(service.dereferenceVerificationMethod(context, didUrl)).rejects.toThrow(
-          'Unable to locate verification method'
-        )
-        expect(resolve).toHaveBeenLastCalledWith(context, did, parseDid(didUrl), {})
-      }
-    )
-
-    it.each([
-      ['path', `${did}/keys/1`, 2],
-      ['query', `${did}?key=2`, 3],
-    ])('returns the verification method whose id has the %s of the did url', async (_, didUrl, index) => {
-      const verificationMethod = didDocument.verificationMethod?.[index]
-
-      expect(await service.dereference(context, didUrl)).toEqual({
-        dereferencingMetadata: {},
-        contentStream: verificationMethod,
-        contentMetadata: {},
-      })
-      expect((await service.dereferenceVerificationMethod(context, didUrl)).verificationMethod).toEqual(
-        verificationMethod
+    describe('without document selection', () => {
+      it.each([`${did}?versionNumber=2`, `${did}?versionNumber=2#key`, `${did}/version/1#key`, `${did}/keys/1#part`])(
+        'resolves only the did of %s and returns notFound, as the document has no id for it',
+        async (didUrl) => {
+          expect(await service.dereference(context, didUrl)).toEqual(error('notFound'))
+          await expect(service.dereferenceVerificationMethod(context, didUrl)).rejects.toThrow(
+            'Unable to locate verification method'
+          )
+          expect(resolve).toHaveBeenCalledTimes(1)
+          expect(resolve).toHaveBeenCalledWith(context, did, parseDid(did), {})
+        }
       )
-      expect(resolve).toHaveBeenCalledWith(context, did, parseDid(didUrl), {})
+
+      it.each([
+        ['path', `${did}/keys/1`, 2],
+        ['query', `${did}?key=2`, 3],
+        ['query and fragment', `${did}?key=2#a`, 4],
+      ])('returns the verification method whose id has the %s of the did url', async (_, didUrl, index) => {
+        const verificationMethod = didDocument.verificationMethod?.[index]
+
+        expect(await service.dereference(context, didUrl)).toEqual({
+          dereferencingMetadata: {},
+          contentStream: verificationMethod,
+          contentMetadata: {},
+        })
+        expect((await service.dereferenceVerificationMethod(context, didUrl)).verificationMethod).toEqual(
+          verificationMethod
+        )
+        expect(resolve).toHaveBeenCalledWith(context, did, parseDid(did), {})
+      })
+
+      it('looks up did urls with a path or query in the cached document of the did', async () => {
+        await service.dereference(context, did)
+
+        await service.dereference(context, `${did}?key=2`)
+        await service.dereferenceVerificationMethod(context, `${did}/keys/1`)
+        await service.dereference(context, `${did}?unique=1#key`)
+        expect(resolve).toHaveBeenCalledTimes(1)
+      })
+    })
+
+    describe('with document selection', () => {
+      const allowDocumentSelection = true
+
+      it('passes the query to the resolver, and returns notFound for it without a fragment', async () => {
+        expect(await service.dereference(context, `${did}?versionNumber=2`, { allowDocumentSelection })).toEqual(
+          error('notFound')
+        )
+        expect(resolve).toHaveBeenLastCalledWith(context, did, parseDid(`${did}?versionNumber=2`), {})
+      })
+
+      it.each([`${did}?versionNumber=2#key`, `${did}?#key`])(
+        'looks up the fragment of %s in the document that the resolver returned for its query',
+        async (didUrl) => {
+          expect(await service.dereference(context, didUrl, { allowDocumentSelection })).toEqual({
+            dereferencingMetadata: {},
+            contentStream: didDocument.verificationMethod?.[0],
+            contentMetadata: {},
+          })
+          expect(
+            (await service.dereferenceVerificationMethod(context, didUrl, { allowDocumentSelection }))
+              .verificationMethod
+          ).toEqual(didDocument.verificationMethod?.[0])
+          expect(resolve).toHaveBeenLastCalledWith(context, did, parseDid(didUrl), {})
+        }
+      )
+
+      it('finds an id with a query and a fragment by exact match, ahead of the fragment alone', async () => {
+        const didUrl = `${did}?key=2#a`
+
+        expect((await service.dereference(context, didUrl, { allowDocumentSelection })).contentStream).toEqual(
+          didDocument.verificationMethod?.[4]
+        )
+      })
+
+      it('returns featureNotSupported for a fragment of a resource at a path', async () => {
+        const didUrl = `${did}/keys/1#part`
+
+        expect(await service.dereference(context, didUrl, { allowDocumentSelection })).toEqual(
+          error('featureNotSupported')
+        )
+        await expect(
+          service.dereferenceVerificationMethod(context, didUrl, { allowDocumentSelection })
+        ).rejects.toThrow('featureNotSupported')
+      })
     })
 
     it('passes on the error and message of a failed resolution', async () => {
@@ -645,8 +706,8 @@ describe('DidResolverService', () => {
       `${did}?`,
       `${did}/missing`,
       `${did}?key=3`,
+      `${did}?key=3#missing`,
       `${did}?#key`,
-      `${did}/keys/1#part`,
     ])('returns notFound for %s', async (didUrl) => {
       expect(await service.dereference(context, didUrl)).toEqual(error('notFound'))
     })
@@ -661,7 +722,7 @@ describe('DidResolverService', () => {
       await service.dereference(context, `${did}#key`)
       await service.dereference(context, `${did}#key`)
       expect(resolve).toHaveBeenCalledTimes(1)
-      expect(resolve).toHaveBeenCalledWith(context, did, parseDid(`${did}#key`), {})
+      expect(resolve).toHaveBeenCalledWith(context, did, parseDid(did), {})
 
       await service.dereference(context, `${did}#key`, { resolutionOptions: { useCache: false } })
       await service.dereferenceVerificationMethod(context, `${did}#key`, { resolutionOptions: { useCache: false } })
@@ -686,7 +747,7 @@ describe('DidResolverService', () => {
       expect(resolve).not.toHaveBeenCalled()
     })
 
-    it.each([`${did}?versionId=1`, `${did}?anything`, `${did}?`])(
+    it.each([`${did}?versionId=1`, `${did}?anything`, `${did}?`, `${did}/version/1`])(
       'does not read or write the cache or local record for %s',
       async (didUrl) => {
         getCreatedDids.mockResolvedValue([new DidRecord({ did, didDocument, role: DidDocumentRole.Created })])
