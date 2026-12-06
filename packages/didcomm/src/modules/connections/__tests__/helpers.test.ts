@@ -414,7 +414,7 @@ describe('toKeyAgreementDidUrl', () => {
   })
 
   const dereferenceKeyAgreement = (didUrl: string) =>
-    DidKey.fromDid(didUrl).didDocument.dereferenceKey(didUrl, ['keyAgreement'])
+    DidKey.fromDid(didUrl).didDocument.getVerificationMethod(didUrl, ['keyAgreement'])
 
   it('uses the derived X25519 fingerprint as the fragment for an Ed25519 key', () => {
     const x25519Fingerprint = ed25519.convertTo(Kms.X25519PublicJwk).fingerprint

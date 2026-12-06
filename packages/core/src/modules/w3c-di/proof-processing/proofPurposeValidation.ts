@@ -51,7 +51,7 @@ export async function validateProofPurposeVerificationRelationship(
 
   try {
     const didDocument = await didApi.resolveDidDocument(proof.verificationMethod)
-    didDocument.dereferenceKey(proof.verificationMethod, [verificationRelationship])
+    didDocument.getVerificationMethod(proof.verificationMethod, [verificationRelationship])
   } catch (error) {
     return createInvalidResult(
       createProofVerificationIssue(

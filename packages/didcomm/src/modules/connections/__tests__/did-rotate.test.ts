@@ -1357,7 +1357,8 @@ describe('DIDComm V2 Ending a Relationship E2E tests', () => {
         const { didDocument, keys } = await aliceAgent.dids.resolveCreatedDidDocumentWithKeys(aliceDid)
         // biome-ignore lint/style/noNonNullAssertion: no explanation
         const authRef = didDocument.authentication![0]
-        const vm = typeof authRef === 'string' ? didDocument.dereferenceKey(authRef, ['authentication']) : authRef
+        const vm =
+          typeof authRef === 'string' ? didDocument.getVerificationMethod(authRef, ['authentication']) : authRef
         // biome-ignore lint/style/noNonNullAssertion: no explanation
         const { kmsKeyId, kmsBackend } = keys!.find((key) => vm.id.endsWith(key.didDocumentRelativeKeyId))!
 

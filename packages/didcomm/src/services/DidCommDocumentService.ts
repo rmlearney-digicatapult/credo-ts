@@ -93,13 +93,16 @@ export class DidCommDocumentService {
   ): Promise<Kms.PublicJwk<Kms.Ed25519PublicJwk>[]> {
     const routingKeys: Kms.PublicJwk<Kms.Ed25519PublicJwk>[] = []
     for (const routingKey of routingKeyRefs) {
-      // routingKeys entries are commonly bare did:key DIDs, which dereferenceKey cannot resolve
+      // routingKeys entries are commonly bare did:key DIDs, which getVerificationMethod cannot find
       let publicJwk: Kms.PublicJwk
       if (routingKey.startsWith('did:key:') && !routingKey.includes('#')) {
         publicJwk = DidKey.fromDid(routingKey).publicJwk
       } else {
         const routingDidDocument = await this.didResolverService.resolveDidDocument(agentContext, routingKey)
-        const verificationMethod = routingDidDocument.dereferenceKey(routingKey, ['authentication', 'keyAgreement'])
+        const verificationMethod = routingDidDocument.getVerificationMethod(routingKey, [
+          'authentication',
+          'keyAgreement',
+        ])
         publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
         if (!publicJwk.is(Kms.Ed25519PublicJwk)) {
           publicJwk.keyId = toAbsoluteDidUrl(routingDidDocument.id, verificationMethod.id)
@@ -143,7 +146,7 @@ export class DidCommDocumentService {
       const keyRefs = keyAgreementRefs.length > 0 ? keyAgreementRefs : (routingDoc.authentication ?? [])
       const routingKeysByFingerprint = new Map<string, Kms.PublicJwk<Kms.Ed25519PublicJwk>>()
       for (const keyRef of keyRefs) {
-        const vm = typeof keyRef === 'string' ? routingDoc.dereferenceVerificationMethod(keyRef) : keyRef
+        const vm = typeof keyRef === 'string' ? routingDoc.getVerificationMethod(keyRef) : keyRef
         const publicJwk = getPublicJwkFromVerificationMethod(vm)
         if (!publicJwk.is(Kms.Ed25519PublicJwk, Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) continue
         if (routingKeysByFingerprint.has(publicJwk.fingerprint)) continue
@@ -208,7 +211,7 @@ export class DidCommDocumentService {
         for (const routingKey of v1Service.routingKeys ?? []) {
           const routingDidDocument = await this.didResolverService.resolveDidDocument(agentContext, routingKey)
           const publicJwk = getPublicJwkFromVerificationMethod(
-            routingDidDocument.dereferenceKey(routingKey, ['authentication', 'keyAgreement'])
+            routingDidDocument.getVerificationMethod(routingKey, ['authentication', 'keyAgreement'])
           )
 
           // FIXME: we should handle X25519 here as well
@@ -227,7 +230,7 @@ export class DidCommDocumentService {
           // for didcomm. In the future we should update this to only be allowed for IndyAgent and DidCommV1 services
           // as didcomm v2 doesn't have this issue anymore
           const publicJwk = getPublicJwkFromVerificationMethod(
-            didDocument.dereferenceKey(recipientKeyReference, ['authentication', 'keyAgreement'])
+            didDocument.getVerificationMethod(recipientKeyReference, ['authentication', 'keyAgreement'])
           )
 
           // try to find the Ed25519 key that the X25519 key agreement key was derived from (https://hyperledger.github.io/indy-did-method/#diddoc-assembly-rules)
@@ -280,8 +283,7 @@ export class DidCommDocumentService {
         // recipient kid to point to an authentication VM instead of keyAgreement.
         const recipientKeys: Kms.PublicJwk[] = []
         for (const keyRef of didDocument.keyAgreement ?? []) {
-          const verificationMethod =
-            typeof keyRef === 'string' ? didDocument.dereferenceVerificationMethod(keyRef) : keyRef
+          const verificationMethod = typeof keyRef === 'string' ? didDocument.getVerificationMethod(keyRef) : keyRef
           const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
           if (!publicJwk.is(Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) {
             continue

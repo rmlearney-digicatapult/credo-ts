@@ -12,6 +12,8 @@ Add DID URL dereferencing to the DIDs module, following DID Core 1.0 (https://ww
 
 Looking up an id in a DID document changed:
 
+- `DidDocument.getVerificationMethod(id, allowedPurposes?)` replaces `DidDocument.dereferenceKey` and `DidDocument.dereferenceVerificationMethod`, which are removed. A document only looks in itself, so its lookups are named `find…` and `get…`; resolving and dereferencing a DID URL stay on `DidsApi`. When the id names another DID that the document does not list, the error says so and points to `DidsApi.dereferenceVerificationMethod`.
+
 - Verification methods embedded in a relationship such as `assertionMethod` are now found, also when referenced by id. Before, `eddsa-jcs-2022` could not sign or verify with a method embedded only in `assertionMethod`.
 - Relative ids such as `#key-1`, `?key=1` and `keys/1` are resolved against the DID as RFC 3986 describes, and compared as whole strings. An id that only starts like another no longer matches.
 - Two definitions of one id with different content now throw on lookup, also when one is a verification method and the other a service. Two services with the same id always throw, as DID Core requires.

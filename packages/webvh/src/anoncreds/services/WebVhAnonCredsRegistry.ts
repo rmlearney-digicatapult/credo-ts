@@ -852,7 +852,7 @@ export class WebVhAnonCredsRegistry implements AnonCredsRegistry {
     if (explicitVerificationMethod) {
       let method: VerificationMethod
       try {
-        method = didDocument.dereferenceKey(explicitVerificationMethod, [ATTESTED_RESOURCE_PROOF_PURPOSE])
+        method = didDocument.getVerificationMethod(explicitVerificationMethod, [ATTESTED_RESOURCE_PROOF_PURPOSE])
       } catch (error) {
         throw new CredoError(
           `Verification method '${explicitVerificationMethod}' is not authorized for '${ATTESTED_RESOURCE_PROOF_PURPOSE}' in the did document of issuer ${issuerId}`,

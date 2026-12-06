@@ -984,7 +984,7 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
   ): Promise<Kms.PublicJwk> {
     const didDocument = await agentContext.resolve(DidsApi).resolveDidDocument(didUrl)
 
-    return getPublicJwkFromVerificationMethod(didDocument.dereferenceKey(didUrl, purposes))
+    return getPublicJwkFromVerificationMethod(didDocument.getVerificationMethod(didUrl, purposes))
   }
 
   private assertFreshIssuedAt(agentContext: AgentContext, issuedAt: unknown): void {
@@ -1020,7 +1020,7 @@ function getAudienceKeys(didDocument: DidDocument): Kms.PublicJwk[] {
   for (const method of [...(didDocument.keyAgreement ?? []), ...(didDocument.authentication ?? [])]) {
     addKey(() =>
       getPublicJwkFromVerificationMethod(
-        typeof method === 'string' ? didDocument.dereferenceVerificationMethod(method) : method
+        typeof method === 'string' ? didDocument.getVerificationMethod(method) : method
       )
     )
   }
@@ -1029,7 +1029,7 @@ function getAudienceKeys(didDocument: DidDocument): Kms.PublicJwk[] {
       addKey(() =>
         service.type === IndyAgentService.type
           ? verkeyToPublicJwk(recipientKey)
-          : getPublicJwkFromVerificationMethod(didDocument.dereferenceKey(recipientKey))
+          : getPublicJwkFromVerificationMethod(didDocument.getVerificationMethod(recipientKey))
       )
     }
   }
@@ -1039,9 +1039,7 @@ function getAudienceKeys(didDocument: DidDocument): Kms.PublicJwk[] {
 
 function getKeyAgreementKeys(didDocument: DidDocument): Kms.PublicJwk[] {
   return (didDocument.keyAgreement ?? []).map((method) =>
-    getPublicJwkFromVerificationMethod(
-      typeof method === 'string' ? didDocument.dereferenceVerificationMethod(method) : method
-    )
+    getPublicJwkFromVerificationMethod(typeof method === 'string' ? didDocument.getVerificationMethod(method) : method)
   )
 }
 

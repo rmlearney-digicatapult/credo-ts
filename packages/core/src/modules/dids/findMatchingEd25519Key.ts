@@ -24,7 +24,7 @@ export function findMatchingEd25519Key(
 
   return allKeyReferences
     .map((keyReference) => {
-      const verificationMethod = didDocument.dereferenceKey(keyReference.id)
+      const verificationMethod = didDocument.getVerificationMethod(keyReference.id)
       return {
         publicJwk: getPublicJwkFromVerificationMethod(verificationMethod),
         verificationMethod,

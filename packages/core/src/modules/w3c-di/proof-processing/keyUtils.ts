@@ -26,7 +26,7 @@ export async function publicJwkFromVerificationMethodId(
   // parameter here and dispatch on URL scheme before falling back to DidsApi resolution.
   const didApi = agentContext.dependencyManager.resolve(DidsApi)
   const didDocument = await didApi.resolveDidDocument(verificationMethodId)
-  const verificationMethod = didDocument.dereferenceVerificationMethod(verificationMethodId)
+  const verificationMethod = didDocument.getVerificationMethod(verificationMethodId)
   const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
   return publicJwk
 }
@@ -48,7 +48,7 @@ export async function kmsPublicJwkFromVerificationMethodId(
   const [didRecord] = await didApi.getCreatedDids({ did: parseDid(verificationMethodId).did })
 
   const didDocument = await didApi.resolveDidDocument(verificationMethodId)
-  const verificationMethod = didDocument.dereferenceVerificationMethod(verificationMethodId)
+  const verificationMethod = didDocument.getVerificationMethod(verificationMethodId)
   const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
   const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, didRecord?.keys)
   publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId

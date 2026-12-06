@@ -27,7 +27,7 @@ export async function resolveSigner(
 ): Promise<ResolvedSigner> {
   const didDocument = await agentContext.dependencyManager.resolve(DidsApi).resolveDidDocument(verificationMethodId)
 
-  const verificationMethod = didDocument.dereferenceKey(verificationMethodId, purpose)
+  const verificationMethod = didDocument.getVerificationMethod(verificationMethodId, purpose)
   assertControlledByDid(verificationMethod, didDocument.id)
 
   return { verificationMethod, signer: didDocument.id }

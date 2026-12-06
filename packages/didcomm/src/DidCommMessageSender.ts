@@ -446,7 +446,7 @@ export class DidCommMessageSender {
         if (senderKeyAgreement) return senderKeyAgreement.didUrl
         // Legacy fallback: find first keyAgreement VM (X25519 or P-256)
         const kaVm = (didDocument.keyAgreement ?? [])
-          .map((ref) => (typeof ref === 'string' ? didDocument.dereferenceVerificationMethod(ref) : ref))
+          .map((ref) => (typeof ref === 'string' ? didDocument.getVerificationMethod(ref) : ref))
           .find((vm) => {
             try {
               return getPublicJwkFromVerificationMethod(vm).is(
@@ -846,7 +846,7 @@ export class DidCommMessageSender {
                 const seen = new Set<string>()
                 for (const keyRef of keyRefs) {
                   const verificationMethod =
-                    typeof keyRef === 'string' ? didDocument.dereferenceVerificationMethod(keyRef) : keyRef
+                    typeof keyRef === 'string' ? didDocument.getVerificationMethod(keyRef) : keyRef
                   if (seen.has(verificationMethod.id)) continue
                   const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
                   if (

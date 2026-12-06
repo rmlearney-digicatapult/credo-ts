@@ -20,7 +20,7 @@ function createPresentation(proof: unknown) {
 }
 
 describe('v2-di-utils', () => {
-  const dereferenceKey = vi.fn()
+  const getVerificationMethod = vi.fn()
   const resolveDidDocument = vi.fn()
 
   const agentContext = {
@@ -31,8 +31,11 @@ describe('v2-di-utils', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    resolveDidDocument.mockImplementation(async (didUrl: string) => ({ id: didUrl.split('#')[0], dereferenceKey }))
-    dereferenceKey.mockImplementation((id: string) => ({
+    resolveDidDocument.mockImplementation(async (didUrl: string) => ({
+      id: didUrl.split('#')[0],
+      getVerificationMethod,
+    }))
+    getVerificationMethod.mockImplementation((id: string) => ({
       id,
       controller: id.split('#')[0],
     }))
@@ -44,7 +47,7 @@ describe('v2-di-utils', () => {
     await expect(resolveDataIntegritySigner(agentContext, presentation, 'authentication')).resolves.toMatchObject({
       signer: signerDid,
     })
-    expect(dereferenceKey).toHaveBeenCalledWith(verificationMethodId, ['authentication'])
+    expect(getVerificationMethod).toHaveBeenCalledWith(verificationMethodId, ['authentication'])
   })
 
   test('resolveDataIntegritySigner rejects when no proof is present', async () => {
@@ -72,7 +75,7 @@ describe('v2-di-utils', () => {
   test('resolveDataIntegritySigner only resolves the proof of the expected signer in a proof set', async () => {
     resolveDidDocument.mockImplementation(async (didUrl: string) => {
       if (didUrl.startsWith(otherSignerDid)) throw new Error(`Unable to resolve did '${otherSignerDid}'`)
-      return { id: didUrl.split('#')[0], dereferenceKey }
+      return { id: didUrl.split('#')[0], getVerificationMethod }
     })
     const presentation = createPresentation([createProof(otherVerificationMethodId), createProof()])
 
@@ -100,7 +103,7 @@ describe('v2-di-utils', () => {
   })
 
   test('resolveDataIntegritySigner rejects a verification method without a controller', async () => {
-    dereferenceKey.mockReturnValue({ id: verificationMethodId })
+    getVerificationMethod.mockReturnValue({ id: verificationMethodId })
     const presentation = createPresentation(createProof())
 
     await expect(resolveDataIntegritySigner(agentContext, presentation, 'authentication')).rejects.toThrow(
@@ -109,7 +112,7 @@ describe('v2-di-utils', () => {
   })
 
   test('resolveDataIntegritySigner rejects a verification method controlled by another DID', async () => {
-    dereferenceKey.mockReturnValue({ id: verificationMethodId, controller: otherSignerDid })
+    getVerificationMethod.mockReturnValue({ id: verificationMethodId, controller: otherSignerDid })
     const presentation = createPresentation(createProof())
 
     await expect(resolveDataIntegritySigner(agentContext, presentation, 'authentication')).rejects.toThrow(

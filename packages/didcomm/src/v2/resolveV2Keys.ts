@@ -110,13 +110,14 @@ export class DidCommV2KeyResolver {
       let vmId: string | undefined
 
       if (skid.includes('#')) {
-        const vm = didDocument.dereferenceKey(skid, ['keyAgreement'])
+        const vm = didDocument.getVerificationMethod(skid, ['keyAgreement'])
         senderJwk = getPublicJwkFromVerificationMethod(vm)
         vmId = typeof vm === 'object' && vm !== null && 'id' in vm ? (vm as { id: string }).id : undefined
       } else {
         const kaVms = didDocument.keyAgreement
         if (kaVms?.length === 1) {
-          const ka = typeof kaVms[0] === 'string' ? didDocument.dereferenceKey(kaVms[0], ['keyAgreement']) : kaVms[0]
+          const ka =
+            typeof kaVms[0] === 'string' ? didDocument.getVerificationMethod(kaVms[0], ['keyAgreement']) : kaVms[0]
           senderJwk = getPublicJwkFromVerificationMethod(ka)
           vmId = typeof ka === 'object' && ka !== null && 'id' in ka ? (ka as { id: string }).id : undefined
         }
@@ -170,7 +171,7 @@ export class DidCommV2KeyResolver {
     try {
       const dids = agentContext.resolve(DidsApi)
       const { didDocument, keys } = await dids.resolveCreatedDidDocumentWithKeys(didOnly)
-      const verificationMethod = didDocument.dereferenceKey(keyRef, ['keyAgreement'])
+      const verificationMethod = didDocument.getVerificationMethod(keyRef, ['keyAgreement'])
       const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
 
       const key = keys?.find(({ didDocumentRelativeKeyId }) => verificationMethod.id.endsWith(didDocumentRelativeKeyId))
@@ -202,7 +203,9 @@ export class DidCommV2KeyResolver {
       const kidPublicJwk = kid.startsWith('did:key:')
         ? DidKey.fromDid(kid).publicJwk
         : getPublicJwkFromVerificationMethod(
-            (await this.didResolverService.resolveDidDocument(agentContext, kid)).dereferenceKey(kid, ['keyAgreement'])
+            (await this.didResolverService.resolveDidDocument(agentContext, kid)).getVerificationMethod(kid, [
+              'keyAgreement',
+            ])
           )
       const mediatorRoutingRepository = agentContext.dependencyManager.resolve(DidCommMediatorRoutingRepository)
 

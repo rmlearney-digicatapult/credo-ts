@@ -114,7 +114,7 @@ export function findOwnKeyAgreementKey(
   sameCurveAs?: Kms.PublicJwk
 ): { publicJwk: DidCommV2KeyAgreementJwk; didUrl: string } | undefined {
   for (const kaRef of didDocument.keyAgreement ?? []) {
-    const vm = typeof kaRef === 'string' ? didDocument.dereferenceVerificationMethod(kaRef) : kaRef
+    const vm = typeof kaRef === 'string' ? didDocument.getVerificationMethod(kaRef) : kaRef
     try {
       const jwk = getPublicJwkFromVerificationMethod(vm)
       if (!jwk.is(Kms.X25519PublicJwk, Kms.P256PublicJwk, Kms.P384PublicJwk)) continue
@@ -308,7 +308,7 @@ function resolveRoutingDid(routingDid: string): {
   const keyRefs = [...(routingDoc.authentication ?? []), ...(routingDoc.keyAgreement ?? [])]
   const seen = new Set<string>()
   for (const keyRef of keyRefs) {
-    const vm = typeof keyRef === 'string' ? routingDoc.dereferenceVerificationMethod(keyRef) : keyRef
+    const vm = typeof keyRef === 'string' ? routingDoc.getVerificationMethod(keyRef) : keyRef
     if (seen.has(vm.id)) continue
     seen.add(vm.id)
     const publicJwk = getPublicJwkFromVerificationMethod(vm)

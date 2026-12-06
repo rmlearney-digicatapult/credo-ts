@@ -103,7 +103,7 @@ describe('W3cV2CredentialService routing', () => {
   // Resolves the DID that signs every fixture presentation and is the `cnf` of every fixture credential
   function createSignerResolvingAgentContext(signerId: string) {
     const didDocument = DidKey.fromDid(signerId).didDocument
-    vi.spyOn(didDocument, 'dereferenceKey')
+    vi.spyOn(didDocument, 'getVerificationMethod')
 
     return {
       didDocument,
@@ -858,7 +858,7 @@ describe('W3cV2CredentialService routing', () => {
     )
 
     expect(jwtService.verifyPresentation).toHaveBeenCalledTimes(1)
-    expect(didDocument.dereferenceKey).toHaveBeenCalledWith(jwtProofVerificationMethod, ['authentication'])
+    expect(didDocument.getVerificationMethod).toHaveBeenCalledWith(jwtProofVerificationMethod, ['authentication'])
     expect(result.presentation.isValid).toBe(true)
     expect(result.credentialEntries).toEqual([])
     expect(result.isValid).toBe(true)
@@ -882,7 +882,7 @@ describe('W3cV2CredentialService routing', () => {
     )
 
     expect(sdJwtService.verifyPresentation).toHaveBeenCalledTimes(1)
-    expect(didDocument.dereferenceKey).toHaveBeenCalledWith(sdJwtProofVerificationMethod, ['authentication'])
+    expect(didDocument.getVerificationMethod).toHaveBeenCalledWith(sdJwtProofVerificationMethod, ['authentication'])
     expect(result.presentation.isValid).toBe(true)
     expect(result.credentialEntries).toEqual([])
     expect(result.isValid).toBe(true)
@@ -906,7 +906,7 @@ describe('W3cV2CredentialService routing', () => {
     )
 
     expect(diService.verifyPresentation).toHaveBeenCalledTimes(1)
-    expect(didDocument.dereferenceKey).toHaveBeenCalledWith(diProofVerificationMethod, ['authentication'])
+    expect(didDocument.getVerificationMethod).toHaveBeenCalledWith(diProofVerificationMethod, ['authentication'])
     expect(result.presentation.isValid).toBe(true)
     expect(result.credentialEntries).toEqual([])
     expect(result.isValid).toBe(true)
@@ -934,7 +934,7 @@ describe('W3cV2CredentialService routing', () => {
       } as never
     )
 
-    expect(didDocument.dereferenceKey).toHaveBeenCalledWith(diProofVerificationMethod, ['authentication'])
+    expect(didDocument.getVerificationMethod).toHaveBeenCalledWith(diProofVerificationMethod, ['authentication'])
     expect(result.credentialEntries[0]?.validations.credentialSubjectAuthentication?.isValid).toBe(true)
     expect(result.isValid).toBe(true)
   })

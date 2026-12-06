@@ -1,9 +1,8 @@
-import type { DidRepository, JsonObject, KeyDidCreateOptions } from '@credo-ts/core'
+import type { JsonObject, KeyDidCreateOptions } from '@credo-ts/core'
 import {
   AgentContext,
   CacheModuleConfig,
   DidKey,
-  DidResolverService,
   DidsApi,
   DidsModuleConfig,
   defaultDocumentLoader,
@@ -57,7 +56,6 @@ const agentContext = getAgentContext({
     [InjectionSymbols.StorageService, inMemoryStorageService],
     [InjectionSymbols.Logger, testLogger],
     [DidsModuleConfig, didsModuleConfig],
-    [DidResolverService, new DidResolverService(testLogger, didsModuleConfig, {} as unknown as DidRepository)],
     [JsonLdModuleConfig, new JsonLdModuleConfig({ documentLoader: defaultDocumentLoader })],
     [W3cV2CredentialsModuleConfig, new W3cV2CredentialsModuleConfig()],
     [SignatureSuiteToken, 'default'],
@@ -294,7 +292,7 @@ describe('data integrity format service (vcdm 2.0)', () => {
         .resolve(DidsApi)
         .create<KeyDidCreateOptions>({ method: 'key', options: { keyId } })
       const did = didState.did as string
-      const verificationMethod = didState.didDocument?.dereferenceKey(
+      const verificationMethod = didState.didDocument?.getVerificationMethod(
         `${did}#${DidKey.fromDid(did).publicJwk.fingerprint}`,
         ['assertionMethod']
       )

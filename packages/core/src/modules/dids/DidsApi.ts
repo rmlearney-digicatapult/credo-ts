@@ -190,7 +190,7 @@ export class DidsApi {
 
     for (const key of keys) {
       // Make sure the keys exists in the did document
-      didDocument.dereferenceKey(key.didDocumentRelativeKeyId)
+      didDocument.getVerificationMethod(key.didDocumentRelativeKeyId)
     }
     checkKmsKeyReferences(
       this.agentContext,

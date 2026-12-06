@@ -144,7 +144,7 @@ describe('peerDidNumAlgo4', () => {
         didDocument.verificationMethod?.map(() => shortFormDid)
       )
       const [{ id }] = didDocument.verificationMethod ?? []
-      expect(didDocument.dereferenceKey(`${shortFormDid}${id}`).id).toBe(id)
+      expect(didDocument.getVerificationMethod(`${shortFormDid}${id}`).id).toBe(id)
     })
 
     test('derives alsoKnownAs from the hash for a long form DID URL with a colon in its query', () => {

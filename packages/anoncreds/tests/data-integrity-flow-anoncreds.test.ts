@@ -20,12 +20,10 @@ import {
   AnonCredsVerifierServiceSymbol,
 } from '@credo-ts/anoncreds'
 import { AnonCredsDidCommProofFormatService } from '@credo-ts/anoncreds/didcomm'
-import type { DidRepository } from '@credo-ts/core'
 
 import {
   AgentContext,
   CacheModuleConfig,
-  DidResolverService,
   DidsModuleConfig,
   defaultDocumentLoader,
   InjectionSymbols,
@@ -93,7 +91,6 @@ const agentContext = getAgentContext({
     [AnonCredsVerifierServiceSymbol, anonCredsVerifierService],
     [InjectionSymbols.Logger, testLogger],
     [DidsModuleConfig, didsModuleConfig],
-    [DidResolverService, new DidResolverService(testLogger, didsModuleConfig, {} as unknown as DidRepository)],
     [AnonCredsRegistryService, new AnonCredsRegistryService()],
     [AnonCredsModuleConfig, anonCredsModuleConfig],
     [JsonLdModuleConfig, new JsonLdModuleConfig({ documentLoader: defaultDocumentLoader })],

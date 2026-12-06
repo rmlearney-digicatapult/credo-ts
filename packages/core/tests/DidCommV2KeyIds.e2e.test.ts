@@ -110,7 +110,7 @@ describe.each(['X25519', 'P-256', 'P-384'] as const)('DIDComm v2 key ids over %s
       for (const kid of [header.skid as string, ...message.recipients.map((recipient) => recipient.header.kid)]) {
         expect(kid).toMatch(/^did:[^#]+#.+$/)
         const didDocument = await faberAgent.dids.resolveDidDocument(kid.split('#')[0])
-        expect(didDocument.dereferenceKey(kid, ['keyAgreement'])).toBeDefined()
+        expect(didDocument.getVerificationMethod(kid, ['keyAgreement'])).toBeDefined()
       }
     }
 

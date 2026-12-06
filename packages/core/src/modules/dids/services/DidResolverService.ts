@@ -312,7 +312,7 @@ export class DidResolverService {
     }
 
     try {
-      return didDocument.dereferenceKey(resourceId, allowedPurposes)
+      return didDocument.getVerificationMethod(resourceId, allowedPurposes)
     } catch (error) {
       throw new DidDereferencingError(error.message, 'notFound', didUrl, { cause: error })
     }

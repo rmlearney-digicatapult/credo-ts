@@ -25,7 +25,7 @@ export async function resolveDidUrl(
   const didDocument = await didResolver.resolveDidDocument(agentContext, didUrl)
 
   return {
-    verificationMethod: didDocument.dereferenceKey(didUrl, purposes),
+    verificationMethod: didDocument.getVerificationMethod(didUrl, purposes),
     didDocument,
   }
 }

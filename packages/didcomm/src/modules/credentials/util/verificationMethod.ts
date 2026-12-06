@@ -44,7 +44,7 @@ export async function getIssuerVerificationMethod(
   const didDocument = await didsApi.resolveDidDocument(issuerId)
 
   if (verificationMethodId) {
-    return { verificationMethod: didDocument.dereferenceKey(verificationMethodId, [...allowedPurposes]) }
+    return { verificationMethod: didDocument.getVerificationMethod(verificationMethodId, [...allowedPurposes]) }
   }
 
   const purposes = discoveryPurposes ?? allowedPurposes

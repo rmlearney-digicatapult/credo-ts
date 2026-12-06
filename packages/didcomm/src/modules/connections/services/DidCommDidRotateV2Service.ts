@@ -449,7 +449,7 @@ export class DidCommDidRotateV2Service {
         }
 
         const didDocument = await this.resolveDidDocument(agentContext, iss, dids, resolver)
-        const vm = didDocument.dereferenceKey(kid, ['authentication'])
+        const vm = didDocument.getVerificationMethod(kid, ['authentication'])
         const publicJwk = getPublicJwkFromVerificationMethod(vm)
 
         return { method: 'did', didUrl: kid, jwk: publicJwk }
@@ -525,7 +525,7 @@ export class DidCommDidRotateV2Service {
       throw new CredoError(`DID document '${didDocument.id}' has no authentication verification methods`)
     }
     const first = didDocument.authentication[0]
-    return typeof first === 'string' ? didDocument.dereferenceKey(first, ['authentication']) : first
+    return typeof first === 'string' ? didDocument.getVerificationMethod(first, ['authentication']) : first
   }
 
   private async resolveDidDocument(

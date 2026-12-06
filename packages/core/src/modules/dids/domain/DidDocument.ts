@@ -8,7 +8,7 @@ import { IsStringOrStringArray } from '../../../utils/transformers'
 import { Ed25519PublicJwk, P256PublicJwk, P384PublicJwk, PublicJwk, X25519PublicJwk } from '../../kms'
 import { findMatchingEd25519Key } from '../findMatchingEd25519Key'
 import { getPublicJwkFromVerificationMethod } from './key-type'
-import { resolveDidUrlReference } from './parse'
+import { resolveDidUrlReference, tryParseDid } from './parse'
 import type { DidDocumentService } from './service'
 import { DidCommV1Service, DidCommV2Service, IndyAgentService, NewDidCommV2Service } from './service'
 import { ServiceTransformer } from './service/ServiceTransformer'
@@ -140,37 +140,32 @@ export class DidDocument {
     return definition
   }
 
-  public dereferenceVerificationMethod(keyId: string) {
-    const resource = this.findResourceById(keyId)
-
-    if (!resource || this.service?.includes(resource as DidDocumentService)) {
-      throw new CredoError(`Unable to locate verification method with id '${keyId}'`)
-    }
-
-    return resource as VerificationMethod
-  }
-
-  public dereferenceKey(keyId: string, allowedPurposes?: DidVerificationMethods[]) {
-    const allPurposes: DidVerificationMethods[] = [
-      'authentication',
-      'keyAgreement',
-      'assertionMethod',
-      'capabilityInvocation',
-      'capabilityDelegation',
-      'verificationMethod',
-    ]
-
-    const purposes = allowedPurposes ?? allPurposes
-    const absoluteKeyId = resolveDidUrlReference(this.id, keyId)
-
-    for (const purpose of purposes) {
-      for (const entry of this[purpose] ?? []) {
-        const entryId = typeof entry === 'string' ? entry : entry.id
-        if (resolveDidUrlReference(this.id, entryId) === absoluteKeyId) return this.dereferenceEntry(entry)
+  /**
+   * The verification method with this id, which may be relative to the document, listed under one of `allowedPurposes`
+   * when given. Throws when the document lacks it or defines it twice differently. This only looks in the document;
+   * dereference a method of another did with `DidsApi.dereferenceVerificationMethod`.
+   */
+  public getVerificationMethod(id: string, allowedPurposes?: DidVerificationMethods[]): VerificationMethod {
+    if (!allowedPurposes) {
+      const resource = this.findResourceById(id)
+      if (resource && !this.service?.includes(resource as DidDocumentService)) return resource as VerificationMethod
+    } else {
+      const absoluteId = resolveDidUrlReference(this.id, id)
+      for (const purpose of allowedPurposes) {
+        for (const entry of this[purpose] ?? []) {
+          const entryId = typeof entry === 'string' ? entry : entry.id
+          if (resolveDidUrlReference(this.id, entryId) === absoluteId) return this.getEntry(entry)
+        }
       }
     }
 
-    throw new CredoError(`Unable to locate verification method with id '${keyId}' in purposes ${purposes}`)
+    const inPurposes = allowedPurposes ? ` in purposes ${allowedPurposes}` : ''
+    const did = tryParseDid(resolveDidUrlReference(this.id, id))?.did
+    const ofOtherDid =
+      did && did !== this.id
+        ? `, as it names did '${did}' and not '${this.id}'. Dereference it with DidsApi.dereferenceVerificationMethod`
+        : ''
+    throw new CredoError(`Unable to locate verification method with id '${id}'${inPurposes}${ofOtherDid}`)
   }
 
   public findVerificationMethodsByPurpose(allowedPurposes: readonly DidVerificationMethods[]): VerificationMethod[] {
@@ -178,7 +173,7 @@ export class DidDocument {
 
     for (const purpose of allowedPurposes) {
       for (const entry of this[purpose] ?? []) {
-        methods.push(this.dereferenceEntry(entry))
+        methods.push(this.getEntry(entry))
       }
     }
 
@@ -197,10 +192,10 @@ export class DidDocument {
   }
 
   /** An embedded method is returned as listed, but still looked up so a conflicting definition is rejected. */
-  private dereferenceEntry(entry: string | VerificationMethod) {
-    if (typeof entry === 'string') return this.dereferenceVerificationMethod(entry)
+  private getEntry(entry: string | VerificationMethod) {
+    if (typeof entry === 'string') return this.getVerificationMethod(entry)
 
-    this.dereferenceVerificationMethod(entry.id)
+    this.getVerificationMethod(entry.id)
     return entry
   }
 
@@ -218,7 +213,7 @@ export class DidDocument {
 
     for (const purpose of purposes) {
       for (const key of this[purpose] ?? []) {
-        const verificationMethod = typeof key === 'string' ? this.dereferenceVerificationMethod(key) : key
+        const verificationMethod = typeof key === 'string' ? this.getVerificationMethod(key) : key
         if (getPublicJwkFromVerificationMethod(verificationMethod).equals(publicJwk)) return verificationMethod
       }
     }
@@ -304,7 +299,7 @@ export class DidDocument {
     }> = []
     const seenVerificationMethodIds: string[] = []
     for (const keyRef of this.keyAgreement ?? []) {
-      const verificationMethod = typeof keyRef === 'string' ? this.dereferenceVerificationMethod(keyRef) : keyRef
+      const verificationMethod = typeof keyRef === 'string' ? this.getVerificationMethod(keyRef) : keyRef
       if (seenVerificationMethodIds.includes(verificationMethod.id)) continue
 
       const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
@@ -356,7 +351,7 @@ export class DidDocument {
           if (seenFingerprints.includes(publicJwk.fingerprint)) continue
 
           const verificationMethod = [...(this.verificationMethod ?? []), ...(this.authentication ?? [])]
-            .map((v) => (typeof v === 'string' ? this.dereferenceVerificationMethod(v) : v))
+            .map((v) => (typeof v === 'string' ? this.getVerificationMethod(v) : v))
             .find((v) => {
               const vPublicJwk = getPublicJwkFromVerificationMethod(v)
               return vPublicJwk.equals(publicJwk)
@@ -374,7 +369,7 @@ export class DidDocument {
         }
       } else if (service instanceof DidCommV1Service) {
         for (const recipientKey of service.recipientKeys) {
-          const verificationMethod = this.dereferenceKey(recipientKey, ['authentication', 'keyAgreement'])
+          const verificationMethod = this.getVerificationMethod(recipientKey, ['authentication', 'keyAgreement'])
           const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
 
           if (!publicJwk.is(Ed25519PublicJwk, X25519PublicJwk)) {

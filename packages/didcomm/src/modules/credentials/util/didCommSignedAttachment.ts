@@ -163,7 +163,7 @@ export async function verifyDidCommSignedAttachment(
 
       const didsApi = agentContext.dependencyManager.resolve(DidsApi)
       const didDocument = await didsApi.resolveDidDocument(kid)
-      const verificationMethod = didDocument.dereferenceKey(kid, allowedPurposes)
+      const verificationMethod = didDocument.getVerificationMethod(kid, allowedPurposes)
       const publicJwk = getPublicJwkFromVerificationMethod(verificationMethod)
 
       return {

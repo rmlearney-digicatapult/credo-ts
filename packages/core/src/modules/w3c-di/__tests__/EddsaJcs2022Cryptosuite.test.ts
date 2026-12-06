@@ -53,7 +53,7 @@ describe('EddsaJcs2022Cryptosuite', () => {
   const p256PublicJwk = PublicJwk.fromFingerprint('zDnaepBuvsQ8cpsWrVKw8fbpGpvPeNSjVPTWoq6cRqaYzBKVP')
   const mockP256VerificationMethod = () =>
     mockDidsApi.resolveDidDocument.mockResolvedValueOnce({
-      dereferenceVerificationMethod: vi.fn().mockReturnValue({
+      getVerificationMethod: vi.fn().mockReturnValue({
         id: mockVerificationMethod,
         type: 'JsonWebKey2020',
         controller: 'did:key:z6Mkgg342Ycpuk263R9d8Aq6MUaxPn1DDeHyGo38EefXmgDL',
@@ -129,7 +129,7 @@ describe('EddsaJcs2022Cryptosuite', () => {
   beforeEach(async () => {
     mockDidsApi = {
       resolveDidDocument: vi.fn().mockResolvedValue({
-        dereferenceVerificationMethod: vi.fn().mockReturnValue({
+        getVerificationMethod: vi.fn().mockReturnValue({
           id: mockVerificationMethod,
           type: 'Ed25519VerificationKey2018',
           controller: 'did:key:z6Mkgg342Ycpuk263R9d8Aq6MUaxPn1DDeHyGo38EefXmgDL',

@@ -250,7 +250,7 @@ describe('WebVhDidRegistrar boundary contracts', () => {
       // Without an explicit assertionMethod, didwebvh-ts emits an empty array here, which makes
       // every attested resource signed by this did unverifiable.
       expect(didDocument.assertionMethod).toHaveLength(1)
-      const verificationMethod = didDocument.dereferenceKey(didDocument.assertionMethod?.[0] as string, [
+      const verificationMethod = didDocument.getVerificationMethod(didDocument.assertionMethod?.[0] as string, [
         'assertionMethod',
       ])
       expect(verificationMethod.publicKeyMultibase).toBe(didDocument.verificationMethod?.[0].publicKeyMultibase)

@@ -208,7 +208,7 @@ describe('Did | DidDocument', () => {
       capabilityInvocation: ['#0'],
     })
 
-    expect(didDocument.dereferenceKey('did:web:verifier.dev.eduid.nl#0', ['authentication'])).toEqual(
+    expect(didDocument.getVerificationMethod('did:web:verifier.dev.eduid.nl#0', ['authentication'])).toEqual(
       didDocument.verificationMethod?.[0]
     )
   })
@@ -483,8 +483,8 @@ describe('Did | DidDocument', () => {
     })
 
     it('resolves a string reference to a method embedded in another relationship', () => {
-      expect(didDocument.dereferenceVerificationMethod('#embedded')).toBe(embedded)
-      expect(didDocument.dereferenceKey('#embedded', ['assertionMethod'])).toBe(embedded)
+      expect(didDocument.getVerificationMethod('#embedded')).toBe(embedded)
+      expect(didDocument.getVerificationMethod('#embedded', ['assertionMethod'])).toBe(embedded)
       expect(didDocument.findVerificationMethodsByPurpose(['assertionMethod'])).toEqual([embedded])
     })
 
@@ -504,39 +504,41 @@ describe('Did | DidDocument', () => {
         document[other] = ['#embedded']
 
         expect(document.findResourceById('did:example:123#embedded')).toBe(embeddedMethod)
-        expect(document.dereferenceVerificationMethod('#embedded')).toBe(embeddedMethod)
-        expect(document.dereferenceKey('#embedded', [relationship])).toBe(embeddedMethod)
-        expect(document.dereferenceKey('did:example:123#embedded', [other])).toBe(embeddedMethod)
+        expect(document.getVerificationMethod('#embedded')).toBe(embeddedMethod)
+        expect(document.getVerificationMethod('#embedded', [relationship])).toBe(embeddedMethod)
+        expect(document.getVerificationMethod('did:example:123#embedded', [other])).toBe(embeddedMethod)
       }
     )
 
     it('only returns a method listed under an allowed purpose', () => {
-      expect(() => didDocument.dereferenceKey('#embedded', ['keyAgreement'])).toThrow(
+      expect(() => didDocument.getVerificationMethod('#embedded', ['keyAgreement'])).toThrow(
         "Unable to locate verification method with id '#embedded' in purposes keyAgreement"
       )
     })
 
     it('matches a foreign id listed in the document by its exact id only', () => {
-      expect(didDocument.dereferenceKey('did:example:999#foreign')).toBe(foreign)
-      expect(() => didDocument.dereferenceKey('#foreign')).toThrow('Unable to locate verification method')
+      expect(didDocument.getVerificationMethod('did:example:999#foreign')).toBe(foreign)
+      expect(() => didDocument.getVerificationMethod('#foreign')).toThrow('Unable to locate verification method')
     })
 
-    it("does not match another did's fragment to a local method", () => {
-      expect(() => didDocument.dereferenceKey('did:example:999#top')).toThrow('Unable to locate verification method')
+    it("does not match another did's fragment to a local method, and points to dereferencing it", () => {
+      expect(() => didDocument.getVerificationMethod('did:example:999#top')).toThrow(
+        "Unable to locate verification method with id 'did:example:999#top', as it names did 'did:example:999' and not 'did:example:123'. Dereference it with DidsApi.dereferenceVerificationMethod"
+      )
     })
 
     it('does not strip the document id from an id it is only a prefix of', () => {
-      expect(() => didDocument.dereferenceKey('4#k')).toThrow('Unable to locate verification method')
+      expect(() => didDocument.getVerificationMethod('4#k')).toThrow('Unable to locate verification method')
       expect(didDocument.findResourceById('4#k')).toBeUndefined()
     })
 
     it('finds a service by relative and absolute id, but not as a verification method', () => {
       expect(didDocument.findResourceById('#service')).toBe(service)
       expect(didDocument.findResourceById('did:example:123#service')).toBe(service)
-      expect(() => didDocument.dereferenceVerificationMethod('#service')).toThrow(
+      expect(() => didDocument.getVerificationMethod('#service')).toThrow(
         "Unable to locate verification method with id '#service'"
       )
-      expect(() => didDocument.dereferenceKey('#service')).toThrow('Unable to locate verification method')
+      expect(() => didDocument.getVerificationMethod('#service')).toThrow('Unable to locate verification method')
     })
 
     it.each([
@@ -549,16 +551,20 @@ describe('Did | DidDocument', () => {
       const relative = new DidDocument({ id: 'did:example:123', verificationMethod: [method(relativeId)] })
       const absolute = new DidDocument({ id: 'did:example:123', verificationMethod: [method(absoluteId)] })
 
-      expect(relative.dereferenceKey(absoluteId)).toBe(relative.verificationMethod?.[0])
-      expect(relative.dereferenceKey(relativeId)).toBe(relative.verificationMethod?.[0])
-      expect(absolute.dereferenceKey(relativeId)).toBe(absolute.verificationMethod?.[0])
+      expect(relative.getVerificationMethod(absoluteId)).toBe(relative.verificationMethod?.[0])
+      expect(relative.getVerificationMethod(relativeId)).toBe(relative.verificationMethod?.[0])
+      expect(absolute.getVerificationMethod(relativeId)).toBe(absolute.verificationMethod?.[0])
     })
 
     it('does not read a relative path as part of the method specific id', () => {
       const relative = new DidDocument({ id: 'did:example:123', verificationMethod: [method('keys')] })
 
-      expect(() => relative.dereferenceKey('did:example:123:keys')).toThrow('Unable to locate verification method')
-      expect(() => relative.dereferenceKey('did:example:123keys')).toThrow('Unable to locate verification method')
+      expect(() => relative.getVerificationMethod('did:example:123:keys')).toThrow(
+        'Unable to locate verification method'
+      )
+      expect(() => relative.getVerificationMethod('did:example:123keys')).toThrow(
+        'Unable to locate verification method'
+      )
     })
 
     it('throws when one id has definitions with different content', () => {
@@ -571,9 +577,9 @@ describe('Did | DidDocument', () => {
       const message = "Conflicting definitions of '#key' in did document 'did:example:123'"
 
       expect(() => conflicting.findResourceById('#key')).toThrow(message)
-      expect(() => conflicting.dereferenceVerificationMethod('#key')).toThrow(message)
-      expect(() => conflicting.dereferenceKey('#key', ['assertionMethod'])).toThrow(message)
-      expect(() => conflicting.dereferenceKey('#key', ['authentication'])).toThrow('Conflicting definitions of')
+      expect(() => conflicting.getVerificationMethod('#key')).toThrow(message)
+      expect(() => conflicting.getVerificationMethod('#key', ['assertionMethod'])).toThrow(message)
+      expect(() => conflicting.getVerificationMethod('#key', ['authentication'])).toThrow('Conflicting definitions of')
       expect(() => conflicting.findVerificationMethodsByPurpose(['authentication'])).toThrow('Conflicting definitions')
     })
 
@@ -603,14 +609,14 @@ describe('Did | DidDocument', () => {
         verificationMethod: [jwkMethod(jwk)],
         authentication: [jwkMethod({ x: jwk.x, crv: jwk.crv, kty: jwk.kty })],
       })
-      expect(reordered.dereferenceKey('#jwk', ['authentication'])).toBe(reordered.authentication?.[0])
+      expect(reordered.getVerificationMethod('#jwk', ['authentication'])).toBe(reordered.authentication?.[0])
 
       const different = new DidDocument({
         id: 'did:example:123',
         verificationMethod: [jwkMethod(jwk)],
         authentication: [jwkMethod({ ...jwk, x: 'Q18oHS1KK8Lu1qh7wkpOe6H39ydsm8H_3W4ntYY42b4' })],
       })
-      expect(() => different.dereferenceKey('#jwk', ['authentication'])).toThrow('Conflicting definitions')
+      expect(() => different.getVerificationMethod('#jwk', ['authentication'])).toThrow('Conflicting definitions')
     })
 
     it('accepts identical verification methods of one id written relative and absolute', () => {
@@ -620,8 +626,8 @@ describe('Did | DidDocument', () => {
         authentication: [method('did:example:123#key')],
       })
 
-      expect(repeated.dereferenceVerificationMethod('#key')).toBe(repeated.verificationMethod?.[0])
-      expect(repeated.dereferenceKey('#key', ['authentication'])).toBe(repeated.authentication?.[0])
+      expect(repeated.getVerificationMethod('#key')).toBe(repeated.verificationMethod?.[0])
+      expect(repeated.getVerificationMethod('#key', ['authentication'])).toBe(repeated.authentication?.[0])
     })
   })
 })

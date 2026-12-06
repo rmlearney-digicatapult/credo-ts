@@ -891,7 +891,7 @@ export async function createDidKidVerificationMethod(agentContext: AgentContext,
   const didKey = DidKey.fromDid(did)
   const kid = `${did}#${didKey.publicJwk.fingerprint}`
 
-  const verificationMethod = didCreateResult.didState.didDocument?.dereferenceKey(kid, ['authentication'])
+  const verificationMethod = didCreateResult.didState.didDocument?.getVerificationMethod(kid, ['authentication'])
   if (!verificationMethod) throw new Error('No verification method found')
 
   return { did, kid, verificationMethod, publicJwk: PublicJwk.fromPublicJwk(publicJwk) }

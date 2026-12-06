@@ -117,7 +117,7 @@ export async function getPublicJwkFromDid(
 ): Promise<Kms.PublicJwk> {
   const didsApi = agentContext.dependencyManager.resolve(DidsApi)
   const didDocument = await didsApi.resolveDidDocument(didUrl)
-  const verificationMethod = didDocument.dereferenceKey(didUrl, allowedPurposes)
+  const verificationMethod = didDocument.getVerificationMethod(didUrl, allowedPurposes)
 
   return getPublicJwkFromVerificationMethod(verificationMethod)
 }

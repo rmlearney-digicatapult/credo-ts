@@ -1,7 +1,6 @@
-import type { DidRepository, SuiteInfo } from '@credo-ts/core'
+import type { SuiteInfo } from '@credo-ts/core'
 import {
   AgentContext,
-  DidResolverService,
   DidsModuleConfig,
   defaultDocumentLoader,
   Ed25519Signature2018,
@@ -89,7 +88,6 @@ const agentContext = getAgentContext({
     [AnonCredsVerifierServiceSymbol, anonCredsVerifierService],
     [InjectionSymbols.Logger, testLogger],
     [DidsModuleConfig, didsModuleConfig],
-    [DidResolverService, new DidResolverService(testLogger, didsModuleConfig, {} as unknown as DidRepository)],
     [AnonCredsRegistryService, new AnonCredsRegistryService()],
     [AnonCredsModuleConfig, anonCredsModuleConfig],
     [JsonLdModuleConfig, new JsonLdModuleConfig({ documentLoader: defaultDocumentLoader })],

@@ -260,7 +260,7 @@ describe('W3cV2DataIntegrityCredentialService', () => {
         resolve: vi.fn().mockReturnValue({
           resolveDidDocument: vi.fn().mockResolvedValue({
             id: testIssuerDid,
-            dereferenceKey: vi.fn().mockReturnValue({
+            getVerificationMethod: vi.fn().mockReturnValue({
               id: testIssuerVerificationMethod,
               controller: testIssuerDid,
             }),
@@ -1018,13 +1018,7 @@ describe('W3cV2DataIntegrityCredentialService', () => {
         getCreatedDids: vi.fn().mockResolvedValue([]),
         resolveDidDocument: vi.fn().mockResolvedValue({
           id: verificationMethod.split('#')[0],
-          dereferenceKey: vi.fn().mockReturnValue({
-            id: verificationMethod,
-            controller: verificationMethod.split('#')[0],
-            type: 'JsonWebKey2020',
-            publicKeyJwk: publicJwk,
-          }),
-          dereferenceVerificationMethod: vi.fn().mockReturnValue({
+          getVerificationMethod: vi.fn().mockReturnValue({
             id: verificationMethod,
             controller: verificationMethod.split('#')[0],
             type: 'JsonWebKey2020',

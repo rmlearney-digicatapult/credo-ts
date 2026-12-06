@@ -74,7 +74,7 @@ export class BaseAgent<AgentModules extends ModulesMap> {
     this.didKey = DidKey.fromDid(this.did)
     this.kid = `${this.did}#${this.didKey.publicJwk.fingerprint}`
 
-    const verificationMethod = didCreateResult.didState.didDocument?.dereferenceKey(this.kid, ['authentication'])
+    const verificationMethod = didCreateResult.didState.didDocument?.getVerificationMethod(this.kid, ['authentication'])
     if (!verificationMethod) throw new Error('No verification method found')
     this.verificationMethod = verificationMethod
 
