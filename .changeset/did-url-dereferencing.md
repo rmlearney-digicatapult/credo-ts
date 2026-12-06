@@ -7,6 +7,8 @@ Add DID URL dereferencing to the DIDs module, following DID Core 1.0 (https://ww
 - `DidsApi.dereference(didUrl)` returns the verification method or service that the DID document lists under the id the DID URL names, written with a fragment, path or query. Resolving DID documents is unchanged: use `resolve` as before. A bare DID dereferences to its document only because DID Core defines it that way. Errors such as `invalidDidUrl` and `notFound` are returned in `dereferencingMetadata`.
 - `DidsApi.dereferenceVerificationMethod(didUrl, { allowedPurposes })` returns the verification method and its DID document, and throws when either cannot be found.
 - Both are also on `DidResolverService`, which takes the agent context first.
+- `dereferenceVerificationMethod` and `resolveVerificationMethodFromCreatedDidRecord` also return `verificationMethodId`, the absolute id of the verification method, as the document may write it relative (`#key-1`, `keys/1`).
+- `resolveDidUrlReference(did, reference)` is exported. It resolves a reference relative to a DID document, such as `#key-1`, `?key=1` or `keys/1`, against its DID as RFC 3986 describes.
 
 Looking up an id in a DID document changed:
 

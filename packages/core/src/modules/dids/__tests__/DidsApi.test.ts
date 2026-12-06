@@ -287,10 +287,14 @@ describe('DidsApi', () => {
     const kmsKeyId = keys.find(({ didDocumentRelativeKeyId }) => didDocumentRelativeKeyId === fragment)?.kmsKeyId
     expect(kmsKeyId).toBeDefined()
     for (const did of [shortFormDid, longFormDid]) {
-      const { verificationMethod, publicJwk } = await agent.dids.resolveVerificationMethodFromCreatedDidRecord(
-        `${did}${fragment}`
-      )
+      const {
+        verificationMethod,
+        verificationMethodId: absoluteId,
+        publicJwk,
+      } = await agent.dids.resolveVerificationMethodFromCreatedDidRecord(`${did}${fragment}`)
       expect(verificationMethod.id).toBe(verificationMethodId)
+      // The document writes the id relative, in either form
+      expect(absoluteId).toBe(`${did}${fragment}`)
       // The short form binds the key stored on the record of the long form
       expect(publicJwk.keyId).toBe(kmsKeyId)
     }

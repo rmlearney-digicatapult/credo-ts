@@ -9,7 +9,7 @@ import type { PublicJwk } from '../../kms'
 import { DidsModuleConfig } from '../DidsModuleConfig'
 import { DidDocument, getDidDocumentKeyForVerificationMethod, getPublicJwkFromVerificationMethod } from '../domain'
 import type { DidResolver } from '../domain/DidResolver'
-import { getDidUrlQueryParameterNames, parseDid, tryParseDid } from '../domain/parse'
+import { getDidUrlQueryParameterNames, parseDid, resolveDidUrlReference, tryParseDid } from '../domain/parse'
 import { DidRecord, DidRepository } from '../repository'
 import type {
   DidDereferenceVerificationMethodOptions,
@@ -222,7 +222,11 @@ export class DidResolverService {
     }
 
     const { didDocument, resourceId } = resolved
-    return { verificationMethod: didDocument.dereferenceKey(resourceId, allowedPurposes), didDocument }
+    const verificationMethod = didDocument.dereferenceKey(resourceId, allowedPurposes)
+    // The id as written in the document can be relative
+    const verificationMethodId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
+
+    return { verificationMethod, verificationMethodId, didDocument }
   }
 
   /**
@@ -245,8 +249,9 @@ export class DidResolverService {
     const key = getDidDocumentKeyForVerificationMethod(didDocument, verificationMethod, keys)
     publicJwk.keyId = key?.kmsKeyId ?? publicJwk.legacyKeyId
     publicJwk.kmsBackend = key?.kmsBackend
+    const verificationMethodId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
 
-    return { verificationMethod, didDocument, publicJwk }
+    return { verificationMethod, verificationMethodId, didDocument, publicJwk }
   }
 
   /**

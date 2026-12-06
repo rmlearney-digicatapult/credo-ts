@@ -800,6 +800,13 @@ describe('DidResolverService', () => {
       expect(result.didDocument.id).toBe(did)
     })
 
+    it.each([`${did}#key`, `${did}/keys/1`, `${did}?key=2`, `${did}?key=2#a`])(
+      'returns the absolute id of the verification method %s, which the document may write relative',
+      async (didUrl) => {
+        expect((await service.dereferenceVerificationMethod(context, didUrl)).verificationMethodId).toBe(didUrl)
+      }
+    )
+
     it.each([
       ['a purpose it is not listed under', `${did}#key`, ['keyAgreement' as const]],
       ['a service', `${did}#service`, undefined],
