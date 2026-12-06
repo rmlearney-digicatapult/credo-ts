@@ -1,4 +1,4 @@
-import { resolveDidUrlReference, tryParseDid } from '../parse'
+import { toAbsoluteDidUrl, tryParseDid } from '../parse'
 
 describe('DID URL parser', () => {
   it.each([
@@ -47,7 +47,7 @@ describe('DID URL parser', () => {
     // A colon in a later segment is not a scheme
     ['./keys:1', 'did:example:123/keys:1'],
   ])('resolves the relative reference %j against the did', (reference, expected) => {
-    expect(resolveDidUrlReference('did:example:123', reference)).toBe(expected)
+    expect(toAbsoluteDidUrl('did:example:123', reference)).toBe(expected)
   })
 
   it.each([
@@ -58,6 +58,6 @@ describe('DID URL parser', () => {
     'keys:1',
     '//other/keys',
   ])('leaves %s as written', (reference) => {
-    expect(resolveDidUrlReference('did:example:123', reference)).toBe(reference)
+    expect(toAbsoluteDidUrl('did:example:123', reference)).toBe(reference)
   })
 })

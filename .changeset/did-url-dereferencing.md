@@ -8,7 +8,7 @@ Add DID URL dereferencing to the DIDs module, following DID Core 1.0 (https://ww
 - `DidsApi.dereferenceVerificationMethod(didUrl, { allowedPurposes })` returns the verification method and its DID document, and throws a `DidDereferencingError` when either cannot be found. Its `code` is `invalidDidUrl`, `notFound`, `featureNotSupported`, `invalidDidDocument` or the error of the DID resolution, so callers can tell a DID that does not resolve from a method that is not in its document. `resolveVerificationMethodFromCreatedDidRecord` throws it for a DID URL it cannot dereference.
 - Both are also on `DidResolverService`, which takes the agent context first.
 - `dereferenceVerificationMethod` and `resolveVerificationMethodFromCreatedDidRecord` also return `verificationMethodId`, the absolute id of the verification method, as the document may write it relative (`#key-1`, `keys/1`).
-- `resolveDidUrlReference(did, reference)` is exported. It resolves a reference relative to a DID document, such as `#key-1`, `?key=1` or `keys/1`, against its DID as RFC 3986 describes.
+- `toAbsoluteDidUrl(did, reference)` turns a reference relative to a DID document into an absolute DID URL, as RFC 3986 describes: `#key-1`, `?key=1` and `keys/1` against `did:example:123` give `did:example:123#key-1`, `did:example:123?key=1` and `did:example:123/keys/1`, and an absolute DID URL stays as written. It does no resolution.
 
 Looking up an id in a DID document changed:
 

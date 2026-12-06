@@ -1,6 +1,6 @@
 import type { DidDocumentKey } from '../DidsApiOptions'
 import type { DidDocument } from './DidDocument'
-import { resolveDidUrlReference } from './parse'
+import { toAbsoluteDidUrl } from './parse'
 import type { VerificationMethod } from './verificationMethod'
 
 /**
@@ -12,9 +12,9 @@ export function getDidDocumentKeyForVerificationMethod(
   verificationMethod: VerificationMethod,
   keys?: DidDocumentKey[]
 ) {
-  const verificationMethodId = resolveDidUrlReference(didDocument.id, verificationMethod.id)
+  const verificationMethodId = toAbsoluteDidUrl(didDocument.id, verificationMethod.id)
   return keys?.find(
     ({ didDocumentRelativeKeyId }) =>
-      resolveDidUrlReference(didDocument.id, didDocumentRelativeKeyId) === verificationMethodId
+      toAbsoluteDidUrl(didDocument.id, didDocumentRelativeKeyId) === verificationMethodId
   )
 }

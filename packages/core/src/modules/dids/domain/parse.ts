@@ -25,11 +25,12 @@ export function getDidUrlQueryParameterNames(query: string) {
 }
 
 /**
- * Resolves a reference in a did document, such as '#key', '?key=1' or 'keys/1', against its did. did-resolver only
- * parses absolute did urls and `URL` cannot use a did as base, so this applies RFC 3986 section 5 with the method name
- * and method specific id as authority and an empty base path. https://www.w3.org/TR/did-1.0/#relative-did-urls
+ * The absolute did url of a reference in a did document, such as '#key', '?key=1' or 'keys/1'. Pure string handling,
+ * no resolution: RFC 3986 section 5 reference resolution with the method name and method specific id as authority and
+ * an empty base path, as did-resolver only parses absolute did urls and `URL` cannot use a did as base.
+ * https://www.w3.org/TR/did-1.0/#relative-did-urls
  */
-export function resolveDidUrlReference(did: string, reference: string) {
+export function toAbsoluteDidUrl(did: string, reference: string) {
   // Has a scheme, or names another authority
   if (/^[a-z][a-z0-9+.-]*:/i.test(reference) || reference.startsWith('//')) return reference
 

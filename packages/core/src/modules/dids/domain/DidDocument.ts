@@ -8,7 +8,7 @@ import { IsStringOrStringArray } from '../../../utils/transformers'
 import { Ed25519PublicJwk, P256PublicJwk, P384PublicJwk, PublicJwk, X25519PublicJwk } from '../../kms'
 import { findMatchingEd25519Key } from '../findMatchingEd25519Key'
 import { getPublicJwkFromVerificationMethod } from './key-type'
-import { resolveDidUrlReference, tryParseDid } from './parse'
+import { toAbsoluteDidUrl, tryParseDid } from './parse'
 import type { DidDocumentService } from './service'
 import { DidCommV1Service, DidCommV2Service, IndyAgentService, NewDidCommV2Service } from './service'
 import { ServiceTransformer } from './service/ServiceTransformer'
@@ -116,9 +116,9 @@ export class DidDocument {
    * Throws when two services have the id, or the document gives it to definitions with different content.
    */
   public findResourceById(id: string): VerificationMethod | DidDocumentService | undefined {
-    const absoluteId = resolveDidUrlReference(this.id, id)
+    const absoluteId = toAbsoluteDidUrl(this.id, id)
     const hasId = (entry: string | VerificationMethod | DidDocumentService) =>
-      typeof entry !== 'string' && resolveDidUrlReference(this.id, entry.id) === absoluteId
+      typeof entry !== 'string' && toAbsoluteDidUrl(this.id, entry.id) === absoluteId
 
     const verificationMethods = [
       ...(this.verificationMethod ?? []),
@@ -150,17 +150,17 @@ export class DidDocument {
       const resource = this.findResourceById(id)
       if (resource && !this.service?.includes(resource as DidDocumentService)) return resource as VerificationMethod
     } else {
-      const absoluteId = resolveDidUrlReference(this.id, id)
+      const absoluteId = toAbsoluteDidUrl(this.id, id)
       for (const purpose of allowedPurposes) {
         for (const entry of this[purpose] ?? []) {
           const entryId = typeof entry === 'string' ? entry : entry.id
-          if (resolveDidUrlReference(this.id, entryId) === absoluteId) return this.getEntry(entry)
+          if (toAbsoluteDidUrl(this.id, entryId) === absoluteId) return this.getEntry(entry)
         }
       }
     }
 
     const inPurposes = allowedPurposes ? ` in purposes ${allowedPurposes}` : ''
-    const did = tryParseDid(resolveDidUrlReference(this.id, id))?.did
+    const did = tryParseDid(toAbsoluteDidUrl(this.id, id))?.did
     const ofOtherDid =
       did && did !== this.id
         ? `, as it names did '${did}' and not '${this.id}'. Dereference it with DidsApi.dereferenceVerificationMethod`
