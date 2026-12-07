@@ -429,6 +429,30 @@ describe('DidResolverService', () => {
     })
   })
 
+  it('should resolve an alternative did of a created did record with its resolver, not from the record', async () => {
+    const alternativeDidDocument = new DidDocument({ id: 'did:record:alternative' })
+    mockFunction(didRepositoryMock.getCreatedDids).mockResolvedValue([
+      new DidRecord({
+        did: 'did:record:stored',
+        didDocument: new DidDocument({ id: 'did:record:stored' }),
+        role: DidDocumentRole.Created,
+        tags: { alternativeDids: ['did:record:alternative'] },
+      }),
+    ])
+    mockFunction(recordResolverMock.resolve).mockResolvedValue({
+      didDocument: alternativeDidDocument,
+      didDocumentMetadata: {},
+      didResolutionMetadata: {},
+    })
+
+    const result = await didResolverService.resolve(agentContext, 'did:record:alternative')
+
+    expect(recordResolverMock.resolve).toHaveBeenCalledTimes(1)
+    expect(result.didDocument).toBe(alternativeDidDocument)
+    expect(result.didResolutionMetadata.error).toBeUndefined()
+    expect(result.didResolutionMetadata.servedFromDidRecord).toBeUndefined()
+  })
+
   it("should return an error with 'invalidDid' if the did string couldn't be parsed", async () => {
     const did = 'did:__Asd:asdfa'
 

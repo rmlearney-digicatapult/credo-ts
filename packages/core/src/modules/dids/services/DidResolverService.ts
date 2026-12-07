@@ -120,7 +120,8 @@ export class DidResolverService {
         did: parsed.did,
       })
 
-      if (didRecord?.didDocument) {
+      // A record found by one of its alternative dids holds the document of its own did
+      if (didRecord?.didDocument && didRecord.did === parsed.did) {
         return this.ensureDidDocumentIdMatchesDid(parsed, {
           didDocument: didRecord.didDocument,
           didDocumentMetadata: {},
