@@ -2,9 +2,11 @@ import type { AgentContext, Constructable, SdJwtVc, X509CertificateExtensionsOpt
 import {
   Agent,
   CredoError,
+  DidDocument,
   DidKey,
   DidsModule,
   getDomainFromUrl,
+  getJsonWebKey2020,
   Hasher,
   JsonEncoder,
   JwsService,
@@ -14,6 +16,8 @@ import {
   parseDid,
   TokenStatusListModuleConfig,
   TypedArrayEncoder,
+  VerificationMethod,
+  WebDidResolver,
   X509Certificate,
   X509ExtendedKeyUsage,
   X509KeyUsage,
@@ -54,10 +58,13 @@ import {
   sdJwtVcPid,
   sdJwtVcWithSingleDisclosure,
   sdJwtVcWithSingleDisclosurePresentation,
+  sdJwtVcWithSingleDisclosureWithAbsoluteKid,
   signatureInvalidSdJwtVc,
   simpleJwtVc,
   simpleJwtVcPresentation,
+  simpleJwtVcWithAbsoluteKid,
   simpleJwtVcWithoutHolderBinding,
+  simpleJwtVcWithoutHolderBindingWithAbsoluteKid,
   simpleSdJwtVcWithStatus,
   simpleX509,
   simpleX509WithoutIss,
@@ -88,7 +95,7 @@ const agent = new Agent(
     {},
     {
       dids: new DidsModule({
-        resolvers: [new KeyDidResolver()],
+        resolvers: [new KeyDidResolver(), new WebDidResolver()],
         registrars: [new KeyDidRegistrar()],
       }),
     }
@@ -457,14 +464,14 @@ describe('SdJwtVcService', () => {
         headerType: 'vc+sd-jwt',
       })
 
-      expect(compact).toStrictEqual(simpleJwtVc)
+      expect(compact).toStrictEqual(simpleJwtVcWithAbsoluteKid)
 
       const sdJwtVc = sdJwtVcService.fromCompact(compact)
 
       expect(sdJwtVc.header).toEqual({
         alg: 'EdDSA',
         typ: 'vc+sd-jwt',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: issuerDidUrl,
       })
 
       expect(sdJwtVc.prettyClaims).toEqual({
@@ -492,14 +499,14 @@ describe('SdJwtVcService', () => {
         },
       })
 
-      expect(compact).toStrictEqual(simpleJwtVcWithoutHolderBinding)
+      expect(compact).toStrictEqual(simpleJwtVcWithoutHolderBindingWithAbsoluteKid)
 
       const sdJwtVc = sdJwtVcService.fromCompact(compact)
 
       expect(sdJwtVc.header).toEqual({
         alg: 'EdDSA',
         typ: 'vc+sd-jwt',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: issuerDidUrl,
       })
 
       expect(sdJwtVc.prettyClaims).toEqual({
@@ -534,7 +541,7 @@ describe('SdJwtVcService', () => {
       expect(sdJwtVc.header).toEqual({
         alg: 'EdDSA',
         typ: 'dc+sd-jwt',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: issuerDidUrl,
       })
 
       expect(sdJwtVc.prettyClaims).toEqual({
@@ -565,12 +572,12 @@ describe('SdJwtVcService', () => {
         headerType: 'vc+sd-jwt',
       })
 
-      expect(compact).toStrictEqual(sdJwtVcWithSingleDisclosure)
+      expect(compact).toStrictEqual(sdJwtVcWithSingleDisclosureWithAbsoluteKid)
 
       expect(header).toEqual({
         alg: 'EdDSA',
         typ: 'vc+sd-jwt',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: issuerDidUrl,
       })
 
       expect(payload).toEqual({
@@ -687,7 +694,7 @@ describe('SdJwtVcService', () => {
       expect(header).toEqual({
         alg: 'EdDSA',
         typ: 'vc+sd-jwt',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: issuerDidUrl,
       })
 
       expect(payload).toEqual({
@@ -779,7 +786,7 @@ describe('SdJwtVcService', () => {
       expect(header).toEqual({
         alg: 'EdDSA',
         typ: 'dc+sd-jwt',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: issuerDidUrl,
       })
 
       expect(payload).toEqual({
@@ -2013,6 +2020,74 @@ describe('SdJwtVcService', () => {
     })
   })
 
+  describe('key ids with a path', () => {
+    const did = 'did:web:path-keys.example'
+    const didUrl = `${did}/keys/1`
+
+    beforeAll(async () => {
+      const key = await agent.kms.createKey({ type: { kty: 'OKP', crv: 'Ed25519' } })
+      await agent.dids.import({
+        did,
+        didDocument: new DidDocument({
+          id: did,
+          verificationMethod: [
+            new VerificationMethod(
+              getJsonWebKey2020({
+                did,
+                verificationMethodId: didUrl,
+                publicJwk: PublicJwk.fromPublicJwk(key.publicJwk),
+              })
+            ),
+          ],
+          assertionMethod: [didUrl],
+          authentication: [didUrl],
+        }),
+        keys: [{ didDocumentRelativeKeyId: '/keys/1', kmsKeyId: key.keyId }],
+      })
+    })
+
+    test('signs, presents and verifies an sd-jwt-vc whose issuer and holder keys are named by a path', async () => {
+      const { compact } = await sdJwtVcService.sign(agent.context, {
+        payload: { vct: 'IdentityCredential' },
+        holder: { method: 'did', didUrl },
+        issuer: { method: 'did', didUrl },
+      })
+
+      const sdJwtVc = sdJwtVcService.fromCompact(compact)
+      expect(sdJwtVc.header.kid).toBe(didUrl)
+      expect(sdJwtVc.payload.cnf).toEqual({ kid: didUrl })
+
+      const presentation = await sdJwtVcService.present(agent.context, {
+        sdJwtVc,
+        presentationFrame: {},
+        verifierMetadata: { issuedAt: Date.now() / 1000, audience: verifierDid, nonce: 'salt' },
+      })
+      const verificationResult = await sdJwtVcService.verify(agent.context, {
+        sdJwtVc: presentation,
+        keyBinding: { audience: verifierDid, nonce: 'salt' },
+      })
+
+      expect(verificationResult.isValid).toBe(true)
+    })
+
+    test('rejects a bare did as the issuer or holder key', async () => {
+      await expect(
+        sdJwtVcService.sign(agent.context, {
+          payload: { vct: 'IdentityCredential' },
+          issuer: { method: 'did', didUrl: did },
+        })
+      ).rejects.toThrow(`Unable to locate verification method with id '${did}'`)
+
+      await expect(
+        sdJwtVcService.sign(agent.context, {
+          payload: { vct: 'IdentityCredential' },
+          holder: { method: 'did', didUrl: did },
+          issuer: { method: 'did', didUrl },
+        })
+      ).rejects.toThrow(`Unable to locate verification method with id '${did}'`)
+    })
+  })
+
   describe('SdJwtVcService.verify with getTrustedIssuersForVerification', () => {
     const presentDid = () =>
       sdJwtVcService.present(agent.context, {
@@ -2285,7 +2360,7 @@ describe('SdJwtVcService', () => {
       expect(verificationResult.isValid).toBe(false)
       if (!verificationResult.isValid) {
         expect(verificationResult.error?.message).toContain(
-          `kid in header is an absolute DID URL, but the did (${otherDidUrl.split('#')[0]}) does not match with the 'iss' did (${issuerDid()})`
+          `JWT 'kid' '${otherDidUrl}' is not a DID URL of the 'iss' DID '${issuerDid()}'`
         )
       }
     })

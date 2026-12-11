@@ -11,6 +11,7 @@ import type { AgentContext } from '../../agent'
 import { type JwsProtectedHeaderOptions, JwsService, Jwt, JwtPayload } from '../../crypto'
 import { getMac0Context } from '../../crypto/contexts/mac0Context'
 import { getSign1Context } from '../../crypto/contexts/sign1Context'
+import { jwsHeaderFromSigner } from '../../crypto/jose/jwsSigner'
 import { CredoError } from '../../error'
 import { injectable } from '../../plugins'
 import { dateToSeconds } from '../../utils'
@@ -32,15 +33,18 @@ function emptyStatusList(input: Exclude<StatusListInput, StatusList>): StatusLis
 }
 
 /** The JWT header and claims that name the signing key, taken from the signer on both create and update. */
-function getJwtKeyReference(signer: TokenStatusListSigner) {
+function getJwtKeyReference(signer: TokenStatusListSigner, alg: string) {
   if (signer.method === 'x5c') {
     return { header: { x5c: signer.x5c.map((cert) => cert.toString('base64')) }, claims: {} }
   }
 
   if (signer.method === 'did') {
-    // A relative kid can only hold a fragment, so any other did url is written in full
-    const { did, didUrl, fragment } = parseDid(signer.didUrl)
-    return { header: { kid: didUrl === `${did}#${fragment}` ? `#${fragment}` : didUrl }, claims: { iss: did } }
+    // TODO: create the JWT with `@owf/token-status-list`, whose header comes from `jwsHeaderFromSigner` of `@owf/jose`,
+    // when Credo can depend on them
+    return {
+      header: jwsHeaderFromSigner({ method: 'did', alg, didUrl: signer.didUrl }),
+      claims: { iss: parseDid(signer.didUrl).did },
+    }
   }
 
   throw new CredoError(`signer method '${signer.method}' is not supported for a JWT token status list`)
@@ -120,7 +124,7 @@ export class TokenStatusListService {
       }
 
       if (options.format === 'jwt') {
-        const keyReference = getJwtKeyReference(options.signer)
+        const keyReference = getJwtKeyReference(options.signer, options.alg)
         const basePayload: Record<string, unknown> = {
           ...options.additionalPayload,
           sub: options.statusListUri,
@@ -248,7 +252,7 @@ export class TokenStatusListService {
           statusList.setStatus(options.status.index, options.status.status)
         }
 
-        const keyReference = getJwtKeyReference(options.signer)
+        const keyReference = getJwtKeyReference(options.signer, options.alg)
         const updatedPayload: Record<string, unknown> = {
           ...jwt.payload.toJson(),
           ...options.additionalPayload,

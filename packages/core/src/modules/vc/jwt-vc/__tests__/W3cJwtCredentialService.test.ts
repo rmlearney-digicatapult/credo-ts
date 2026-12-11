@@ -15,7 +15,7 @@ import { EventEmitter } from '../../../../agent/EventEmitter'
 import { InjectionSymbols } from '../../../../constants'
 import { JwsService } from '../../../../crypto'
 import { ClassValidationError, CredoError } from '../../../../error'
-import { JsonTransformer } from '../../../../utils'
+import { JsonEncoder, JsonTransformer } from '../../../../utils'
 import { CacheModuleConfig, InMemoryLruCache } from '../../../cache'
 import {
   DidDocument,
@@ -40,7 +40,11 @@ import {
   CredoEs256DidKeyJwtVp,
   Ed256DidJwkJwtVcUnsigned,
 } from './fixtures/credo-jwt-vc'
-import { didKeyTransmuteJwtVc, didKeyTransmuteJwtVp } from './fixtures/transmute-verifiable-data'
+import {
+  didKeyDidJwtVcWithoutKid,
+  didKeyTransmuteJwtVc,
+  didKeyTransmuteJwtVp,
+} from './fixtures/transmute-verifiable-data'
 
 // biome-ignore lint/suspicious/noExplicitAny: no explanation
 const storageSerivice = new InMemoryStorageService<any>()
@@ -268,6 +272,14 @@ describe('W3cJwtCredentialService', () => {
           },
         },
       })
+    })
+
+    test('verifies an EdDSA JWT vc without kid from did-jwt-vc by the only key of its iss', async () => {
+      const result = await w3cJwtCredentialService.verifyCredential(agentContext, {
+        credential: didKeyDidJwtVcWithoutKid,
+      })
+
+      expect(result).toMatchObject({ isValid: true })
     })
 
     test('returns invalid result when credential is not according to data model', async () => {
@@ -599,6 +611,101 @@ describe('W3cJwtCredentialService', () => {
           ],
         },
       })
+    })
+  })
+
+  describe('VCDM 1.1 JWT without kid', () => {
+    const ed25519DidKey = 'did:key:z6MkokrsVo8DbGDsnMAjnoHhJotMbDZiHfvxM4j65d8prXUr'
+    // Two Ed25519 keys under assertionMethod
+    const twoKeyDidPeer2 =
+      'did:peer:2.Az6MkokrsVo8DbGDsnMAjnoHhJotMbDZiHfvxM4j65d8prXUr.Az6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW'
+
+    // The signer is looked up before the signature is verified, so these JWTs need no valid signature
+    const jwt = (header: Record<string, unknown>, payload: Record<string, unknown>) =>
+      `${JsonEncoder.toBase64Url(header)}.${JsonEncoder.toBase64Url(payload)}.c2lnbmF0dXJl`
+    const credentialPayload = (iss: string) => ({
+      iss,
+      sub: 'did:example:subject',
+      nbf: 1262373804,
+      vc: {
+        '@context': [CREDENTIALS_CONTEXT_V1_URL],
+        type: ['VerifiableCredential'],
+        credentialSubject: { id: 'did:example:subject' },
+      },
+    })
+
+    test('rejects a credential whose iss has no key for the alg', async () => {
+      const result = await w3cJwtCredentialService.verifyCredential(agentContext, {
+        credential: jwt({ alg: 'ES256', typ: 'JWT' }, credentialPayload(ed25519DidKey)),
+      })
+
+      expect(result.isValid).toBe(false)
+      expect(result.error?.message).toContain(`No verification methods found for signer '${ed25519DidKey}'`)
+    })
+
+    test('rejects a credential whose iss has several keys for the alg', async () => {
+      const result = await w3cJwtCredentialService.verifyCredential(agentContext, {
+        credential: jwt({ alg: 'EdDSA', typ: 'JWT' }, credentialPayload(twoKeyDidPeer2)),
+      })
+
+      expect(result.isValid).toBe(false)
+      expect(result.error?.message).toContain(`Multiple verification methods found for signer '${twoKeyDidPeer2}'`)
+    })
+
+    test('counts only keys of the alg, as a JsonWebKey2020 can hold another key type', async () => {
+      const issuerDid = 'did:web:issuer.example'
+      const jsonWebKey2020 = (fragment: string, publicJwk: PublicJwk) =>
+        new VerificationMethod(
+          getJsonWebKey2020({ did: issuerDid, verificationMethodId: `${issuerDid}#${fragment}`, publicJwk })
+        )
+      const ed25519Method = jsonWebKey2020(
+        'ed25519',
+        PublicJwk.fromPublicJwk({ kty: 'OKP', crv: 'Ed25519', x: 'F6U3eXzNU3BnKulURQExKNRpcbE5o2Ke4eejv9oOaXU' })
+      )
+      const p256Method = jsonWebKey2020(
+        'p256',
+        PublicJwk.fromPublicJwk({
+          kty: 'EC',
+          crv: 'P-256',
+          x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
+          y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
+        })
+      )
+      vi.spyOn(DidsApi.prototype, 'resolveDidDocument').mockResolvedValue(
+        new DidDocument({
+          id: issuerDid,
+          verificationMethod: [ed25519Method, p256Method],
+          assertionMethod: [ed25519Method.id, p256Method.id],
+        })
+      )
+
+      const result = await w3cJwtCredentialService.verifyCredential(agentContext, {
+        credential: jwt({ alg: 'EdDSA', typ: 'JWT' }, credentialPayload(issuerDid)),
+      })
+      vi.restoreAllMocks()
+
+      // The Ed25519 key is chosen, so only the placeholder signature fails
+      expect(result.validations.signature?.error?.message).toContain('Invalid JWS signature')
+    })
+
+    test('rejects a presentation without kid and iss', async () => {
+      const result = await w3cJwtCredentialService.verifyPresentation(agentContext, {
+        presentation: jwt(
+          { alg: 'EdDSA', typ: 'JWT' },
+          {
+            nonce: 'challenge',
+            vp: {
+              '@context': [CREDENTIALS_CONTEXT_V1_URL],
+              type: ['VerifiablePresentation'],
+              verifiableCredential: [didKeyTransmuteJwtVc],
+            },
+          }
+        ),
+        challenge: 'challenge',
+      })
+
+      expect(result.isValid).toBe(false)
+      expect(result.error?.message).toContain("JWT 'iss' MUST be present in payload when no 'kid' is specified")
     })
   })
 })
