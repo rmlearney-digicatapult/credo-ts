@@ -129,13 +129,14 @@ export class DidsApi {
    * added to the wallet.
    *
    * By default, this method will throw an error if the did already exists in the wallet. You can override this behavior by setting
-   * the `overwrite` option to `true`. This will update the did document in the record, and allows you to update the did over time.
+   * the `overwrite` option to `true`. This will update the record, and allows you to update the did over time.
    *
    * A short form did:peer:4 cannot be imported, as it can only be checked against its long form. Import the long form.
    *
-   * For a method whose resolver does not set `allowsLocalDidRecord`, such as did:key, did:jwk and did:peer, a supplied
-   * `didDocument` is only used when the did does not resolve without its record, like a did:peer numalgo 1. Otherwise
-   * the resolved document is stored instead, and `keys` must be in it.
+   * For a method whose resolver does not set `allowsLocalDidRecord`, such as did:key, did:jwk and did:peer, the did
+   * determines its document. A supplied `didDocument` is only used when the did does not resolve without its record, like
+   * a did:peer numalgo 1 that is not stored yet. Otherwise the resolved document is stored instead, and `keys` must be in
+   * it. With `overwrite`, only `keys` change for these methods, as a stored did:peer numalgo 1 resolves from its record.
    */
   public async import({ did, didDocument, keys = [], overwrite }: ImportDidOptions) {
     if (isShortFormDidPeer4(did)) {

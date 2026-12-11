@@ -25,6 +25,7 @@ export interface ImportDidOptions {
 
   /**
    * Optional did document to import. If not provided, the did document will be resolved using the did resolver.
+   * For a method whose resolver does not set `allowsLocalDidRecord`, the resolved document replaces it, see `DidsApi.import`.
    */
   didDocument?: DidDocument
 
