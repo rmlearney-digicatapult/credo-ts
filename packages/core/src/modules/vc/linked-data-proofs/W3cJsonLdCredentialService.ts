@@ -284,7 +284,7 @@ export class W3cJsonLdCredentialService {
       const [holders, credentialsSubjectIds] = await Promise.all([
         Promise.all(
           Array.from(holderVerificationMethods, (verificationMethod) =>
-            this.resolveSigner(agentContext, verificationMethod)
+            this.getProofSignerDid(agentContext, verificationMethod)
           )
         ),
         Promise.all(credentials.map((credential) => this.getExpandedCredentialSubjectIds(agentContext, credential))),
@@ -391,7 +391,7 @@ export class W3cJsonLdCredentialService {
       const verificationMethod = proof.verificationMethod
       if (
         !verificationMethod.startsWith('did:') ||
-        (await this.resolveSigner(agentContext, verificationMethod)) !== issuerDid
+        (await this.getProofSignerDid(agentContext, verificationMethod)) !== issuerDid
       ) {
         throw new CredoError(
           `The proof verification method '${verificationMethod}' does not match the credential issuer did '${issuerDid}'.`
@@ -413,7 +413,7 @@ export class W3cJsonLdCredentialService {
    * Resolves the DID that signed with a verification method, loading it through the configured
    * document loader like vc-js does. vc-js has already validated its proof purpose.
    */
-  private async resolveSigner(agentContext: AgentContext, verificationMethodId: string) {
+  private async getProofSignerDid(agentContext: AgentContext, verificationMethodId: string) {
     const did = parseDid(verificationMethodId).did
     const { document } = await this.jsonLdModuleConfig.documentLoader(agentContext)(verificationMethodId)
     assertControlledByDid({ id: verificationMethodId, controller: document.controller }, did)
