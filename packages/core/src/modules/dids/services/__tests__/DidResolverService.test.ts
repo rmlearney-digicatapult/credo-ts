@@ -63,6 +63,10 @@ describe('DidResolverService', () => {
     didRepositoryMock
   )
 
+  beforeEach(() => {
+    mockFunction(didRepositoryMock.getCreatedDids).mockResolvedValue([])
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
   })
@@ -250,6 +254,39 @@ describe('DidResolverService', () => {
     const result = await didResolverService.resolve(agentContext, 'did:key:invalidated')
     expect(result.didResolutionMetadata.servedFromCache).toBe(false)
     expect(didResolverMock.resolve).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['the created did', 'did:key:created'],
+    ['an alternative did', 'did:web:alternative.example'],
+  ])('invalidates every form of a created did when the cache of %s is invalidated', async (_, invalidatedDid) => {
+    mockFunction(didRepositoryMock.getCreatedDids).mockResolvedValue([
+      new DidRecord({
+        did: 'did:key:created',
+        role: DidDocumentRole.Created,
+        tags: { alternativeDids: ['did:web:alternative.example'] },
+      }),
+    ])
+    mockFunction(didResolverMock.resolve).mockResolvedValue({
+      didDocument: createDidDocument('did:key:created'),
+      didDocumentMetadata: {},
+      didResolutionMetadata: {},
+    })
+    mockFunction(webResolverMock.resolve).mockResolvedValue({
+      didDocument: createDidDocument('did:web:alternative.example'),
+      didDocumentMetadata: {},
+      didResolutionMetadata: {},
+    })
+    await didResolverService.resolve(agentContext, 'did:key:created')
+    await didResolverService.resolve(agentContext, 'did:web:alternative.example')
+
+    await didResolverService.invalidateCacheForDid(agentContext, invalidatedDid)
+
+    expect(didRepositoryMock.getCreatedDids).toHaveBeenCalledWith(agentContext, { did: invalidatedDid })
+    for (const did of ['did:key:created', 'did:web:alternative.example']) {
+      const result = await didResolverService.resolve(agentContext, did)
+      expect(result.didResolutionMetadata.servedFromCache).toBe(false)
+    }
   })
 
   describe('method cache scope overrides', () => {
