@@ -4,6 +4,7 @@ import type { HashName } from '../../crypto'
 import { CredoError } from '../../error'
 import { TypedArrayEncoder } from '../../utils'
 import { type DidPurpose, DidsApi, getPublicJwkFromVerificationMethod, parseDid } from '../dids'
+import { tryParseDid } from '../dids/domain/parse'
 import { isKnownJwaSignatureAlgorithm, type Jwk, KeyManagementApi, PublicJwk } from '../kms'
 import type { EncodedX509Certificate } from '../x509/X509ServiceOptions'
 import { SdJwtVcError } from './SdJwtVcError'
@@ -34,11 +35,6 @@ export async function extractKeyFromHolderBinding(
   }: { forSigning?: boolean; jwkKeyId?: string; jwkKmsBackend?: string; didPurposes?: DidPurpose[] } = {}
 ) {
   if (holder.method === 'did') {
-    const parsedDid = parseDid(holder.didUrl)
-    if (!parsedDid.fragment) {
-      throw new CredoError(`didUrl '${holder.didUrl}' does not contain a '#'. Unable to derive key from did document`)
-    }
-
     let publicJwk: PublicJwk
     let did: string | undefined
     if (forSigning) {
@@ -194,7 +190,8 @@ export function parseHolderBindingFromCredential(payload?: Record<string, unknow
     }
   }
   if (cnf.kid) {
-    if (!cnf.kid.startsWith('did:') || !cnf.kid.includes('#')) {
+    // Dereferencing the key checks that the did url names one
+    if (!tryParseDid(cnf.kid)) {
       throw new CredoError('Invalid holder kid for did. Only absolute KIDs for cnf are supported')
     }
     return {

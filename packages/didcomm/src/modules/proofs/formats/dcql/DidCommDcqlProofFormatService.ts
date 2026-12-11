@@ -891,8 +891,9 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
       throw new CredoError("Enveloped credential 'credentialStatus' cannot be checked")
     }
 
+    const cnfKey = await this.resolveCnfKey(agentContext, credential.sdJwt.payload.cnf)
     this.assertHolderBindingKid(verifiablePresentation, credential)
-    await this.assertSignedWithCnfKey(agentContext, verifiablePresentation, credential)
+    await this.assertSignedWithCnfKey(agentContext, verifiablePresentation, credential, cnfKey)
 
     const result = await agentContext.resolve(W3cV2CredentialService).verifyCredential(agentContext, { credential })
     if (!result.isValid) {
@@ -927,11 +928,12 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
     credential: W3cV2SdJwtVerifiableCredential
   ): void {
     const cnf = credential.sdJwt.payload.cnf
-    if (isJsonObject(cnf) && isJsonObject(cnf.jwk)) return
-    if (!isJsonObject(cnf) || typeof cnf.kid !== 'string' || !cnf.kid.startsWith('did:') || !cnf.kid.includes('#')) {
-      throw new CredoError("Credential must have a 'cnf' with a 'jwk' or an absolute DID URL 'kid'")
-    }
-    if (presentation.sdJwt.header.kid !== cnf.kid) {
+    if (
+      isJsonObject(cnf) &&
+      !isJsonObject(cnf.jwk) &&
+      typeof cnf.kid === 'string' &&
+      presentation.sdJwt.header.kid !== cnf.kid
+    ) {
       throw new CredoError("vp+sd-jwt header 'kid' must be the credential 'cnf.kid'")
     }
   }
@@ -940,12 +942,13 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
   private async assertSignedWithCnfKey(
     agentContext: AgentContext,
     presentation: W3cV2SdJwtVerifiablePresentation,
-    credential: W3cV2SdJwtVerifiableCredential
+    credential: W3cV2SdJwtVerifiableCredential,
+    cnfKey: Kms.PublicJwk
   ): Promise<void> {
     const cnf = credential.sdJwt.payload.cnf
     const { isValid } = await agentContext.resolve(JwsService).verifyJws(agentContext, {
       jws: presentation.encoded.split('~')[0],
-      jwsSigner: { method: 'jwk', jwk: await this.resolveCnfKey(agentContext, cnf) },
+      jwsSigner: { method: 'jwk', jwk: cnfKey },
     })
     if (!isValid) {
       throw new CredoError("vp+sd-jwt is not signed with the credential 'cnf' key")
@@ -970,7 +973,7 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
     if (isJsonObject(cnf) && isJsonObject(cnf.jwk)) {
       return Kms.PublicJwk.fromUnknown(cnf.jwk)
     }
-    if (isJsonObject(cnf) && typeof cnf.kid === 'string' && cnf.kid.startsWith('did:') && cnf.kid.includes('#')) {
+    if (isJsonObject(cnf) && typeof cnf.kid === 'string' && tryParseDid(cnf.kid)) {
       return this.resolveDidUrlKey(agentContext, cnf.kid, ['authentication'])
     }
 

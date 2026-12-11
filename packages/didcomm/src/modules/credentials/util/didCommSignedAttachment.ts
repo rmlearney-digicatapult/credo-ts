@@ -24,15 +24,6 @@ async function resolveSigningKeyFromDidUrl(
   kid: string,
   { allowedPurposes, didMethodsSupported }: { allowedPurposes?: DidPurpose[]; didMethodsSupported?: string[] }
 ): Promise<Kms.PublicJwk> {
-  if (!kid.startsWith('did:')) {
-    throw new CredoError(`kid '${kid}' is not a DID. Only dids are supported for kid`)
-  }
-  if (!kid.includes('#')) {
-    throw new CredoError(
-      `kid '${kid}' does not contain a fragment. kid MUST point to a specific key in the did document.`
-    )
-  }
-
   const parsedDid = parseDid(kid)
   if (didMethodsSupported && !didMethodsSupported.includes(parsedDid.method)) {
     throw new CredoError(`DID method '${parsedDid.method}' is not supported by the issuer`)

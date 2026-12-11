@@ -4,6 +4,7 @@ import type {
   JsonObject,
   JwsDetachedFormat,
   PeerDidNumAlgo2CreateOptions,
+  PeerDidNumAlgo4CreateOptions,
   SdJwtVcPayload,
   SdJwtVcSignOptions,
 } from '@credo-ts/core'
@@ -23,6 +24,7 @@ import {
   PeerDidNumAlgo,
   SdJwtVcApi,
   SdJwtVcModule,
+  toAbsoluteDidUrl,
   X509ModuleConfig,
 } from '@credo-ts/core'
 import { Subject } from 'rxjs'
@@ -236,34 +238,37 @@ describe('dc+sd-jwt credential format service', () => {
     expect(record.firstCredential.kmsKeyId).toBe(holderKdv.publicJwk.keyId)
   })
 
-  test('issues a credential bound to a DID key that is only in authentication', async () => {
-    const { kid } = await createPeerDidKid('authentication')
-    const {
-      issuerCredentialRecord,
-      holderCredentialRecord,
-      offerAttachment,
-      requestAttachment,
-      requestAppendAttachments,
-    } = await offerAndRequest({ binding: 'kid', kid })
+  test.each(['#key-1', 'keys/1'])(
+    'issues a credential bound to the DID key %s that is only in authentication',
+    async (id) => {
+      const { kid } = await createPeerDidKid('authentication', id)
+      const {
+        issuerCredentialRecord,
+        holderCredentialRecord,
+        offerAttachment,
+        requestAttachment,
+        requestAppendAttachments,
+      } = await offerAndRequest({ binding: 'kid', kid })
 
-    const { attachment: credentialAttachment } = await formatService.acceptRequest(agentContext, {
-      credentialExchangeRecord: issuerCredentialRecord,
-      offerAttachment,
-      requestAttachment,
-      requestAppendAttachments,
-    })
+      const { attachment: credentialAttachment } = await formatService.acceptRequest(agentContext, {
+        credentialExchangeRecord: issuerCredentialRecord,
+        offerAttachment,
+        requestAttachment,
+        requestAppendAttachments,
+      })
 
-    await formatService.processCredential(agentContext, {
-      credentialExchangeRecord: holderCredentialRecord,
-      attachment: credentialAttachment,
-      offerAttachment,
-      requestAttachment,
-      requestAppendAttachments,
-    })
+      await formatService.processCredential(agentContext, {
+        credentialExchangeRecord: holderCredentialRecord,
+        attachment: credentialAttachment,
+        offerAttachment,
+        requestAttachment,
+        requestAppendAttachments,
+      })
 
-    const record = await sdJwtVcApi.getById(holderCredentialRecord.credentials[0].credentialRecordId)
-    expect(record.firstCredential.prettyClaims.cnf).toEqual({ kid })
-  })
+      const record = await sdJwtVcApi.getById(holderCredentialRecord.credentials[0].credentialRecordId)
+      expect(record.firstCredential.prettyClaims.cnf).toEqual({ kid })
+    }
+  )
 
   test('rejects a binding key that is not in the authentication relationship', async () => {
     const { kid } = await createPeerDidKid('assertionMethod')
@@ -700,12 +705,12 @@ async function saveSentOffer(
   })
 }
 
-async function createPeerDidKid(purpose: 'authentication' | 'assertionMethod') {
+async function createPeerDidKid(purpose: 'authentication' | 'assertionMethod', id = '#key-1') {
   const { keyId, publicJwk } = await agentContext.dependencyManager
     .resolve(Kms.KeyManagementApi)
     .createKey({ type: { kty: 'OKP', crv: 'Ed25519' } })
   const verificationMethod = getEd25519VerificationKey2018({
-    id: '#key-1',
+    id,
     controller: '#id',
     publicJwk: Kms.PublicJwk.fromPublicJwk(publicJwk),
   })
@@ -714,16 +719,23 @@ async function createPeerDidKid(purpose: 'authentication' | 'assertionMethod') {
   if (purpose === 'authentication') didDocument.addAuthentication(verificationMethod.id)
   else didDocument.addAssertionMethod(verificationMethod.id)
 
-  const { didState } = await agentContext.dependencyManager.resolve(DidsApi).create<PeerDidNumAlgo2CreateOptions>({
-    method: 'peer',
-    didDocument: didDocument.build(),
-    options: {
-      numAlgo: PeerDidNumAlgo.MultipleInceptionKeyWithoutDoc,
-      keys: [{ didDocumentRelativeKeyId: '#key-1', kmsKeyId: keyId }],
-    },
-  })
+  const keys = [{ didDocumentRelativeKeyId: id, kmsKeyId: keyId }]
+  // did:peer:2 names its keys '#key-n', so a key named by a path needs a did:peer:4
+  const createOptions: PeerDidNumAlgo2CreateOptions | PeerDidNumAlgo4CreateOptions = id.startsWith('#')
+    ? {
+        method: 'peer',
+        didDocument: didDocument.build(),
+        options: { numAlgo: PeerDidNumAlgo.MultipleInceptionKeyWithoutDoc, keys },
+      }
+    : {
+        method: 'peer',
+        didDocument: didDocument.build(),
+        options: { numAlgo: PeerDidNumAlgo.ShortFormAndLongForm, keys },
+      }
+  const { didState } = await agentContext.dependencyManager.resolve(DidsApi).create(createOptions)
+  if (!didState.did) throw new Error(`Unable to create did: ${JSON.stringify(didState)}`)
 
-  return { kid: `${didState.did}#key-1`, keyId }
+  return { kid: toAbsoluteDidUrl(didState.did, id), keyId }
 }
 
 async function processTamperedCredential({

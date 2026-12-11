@@ -31,6 +31,7 @@ import {
   type MdocSupportedSignatureAlgorithm,
   mapNonEmptyArray,
   type NonEmptyArray,
+  parseDid,
   parseX5c,
   type Query,
   type QueryOptions,
@@ -290,7 +291,7 @@ export class OpenId4VpVerifierService {
         clientId = getDomainFromUrl(authorizationResponseUrl)
       }
     } else if (jwtIssuer?.method === 'did') {
-      clientId = jwtIssuer.didUrl.split('#')[0]
+      clientId = parseDid(jwtIssuer.didUrl).did
       clientIdPrefix = version === 'v1' ? 'decentralized_identifier' : 'did'
     } else {
       throw new CredoError(
