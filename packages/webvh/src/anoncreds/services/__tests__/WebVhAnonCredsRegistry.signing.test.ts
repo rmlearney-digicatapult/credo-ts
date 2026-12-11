@@ -231,6 +231,32 @@ describe('WebVhAnonCredsRegistry assertionMethod signing', () => {
     expect(attestedResource.proof.verificationMethod).toBe(assertionVerificationMethodId)
   })
 
+  it('does not take a key the agent does not hold for one whose id only ends like it', async () => {
+    const didRepository = agentContext.dependencyManager.resolve(DidRepository)
+    const didRecord = await didRepository.getSingleByQuery(agentContext, { did: issuerId })
+    const didDocument = didRecord.didDocument
+    if (!didDocument) throw new Error('did record has no did document')
+
+    // Ends with the relative key id of the assertion key, but names another resource of the did
+    const lookalikeVerificationMethodId = `${issuerId}/other${assertionVerificationMethodId.slice(issuerId.length)}`
+    didDocument.verificationMethod = [
+      ...(didDocument.verificationMethod ?? []),
+      new VerificationMethod({
+        id: lookalikeVerificationMethodId,
+        type: 'Multikey',
+        controller: issuerId,
+        publicKeyMultibase: 'z6MkukEa8GPVCEPy7EzRSbeHPXD1vsuPy3eD13CkDKQsoCGS',
+      }),
+    ]
+    didDocument.assertionMethod = [lookalikeVerificationMethodId, assertionVerificationMethodId]
+    await didRepository.update(agentContext, didRecord)
+
+    const { registrationMetadata } = await registry.registerSchema(agentContext, { schema })
+
+    const attestedResource = JSON.parse(JSON.stringify(registrationMetadata.attestedResource))
+    expect(attestedResource.proof.verificationMethod).toBe(assertionVerificationMethodId)
+  })
+
   it('signs with an Ed25519VerificationKey2020 assertionMethod key and the resource round-trips', async () => {
     const didRepository = agentContext.dependencyManager.resolve(DidRepository)
     const didRecord = await didRepository.getSingleByQuery(agentContext, { did: issuerId })
