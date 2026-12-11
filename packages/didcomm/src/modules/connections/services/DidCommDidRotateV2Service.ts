@@ -8,6 +8,7 @@ import {
   DidsApi,
   EventEmitter,
   getAlternativeDidsForPeerDid,
+  getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   InjectionSymbols,
   inject,
@@ -101,7 +102,8 @@ export class DidCommDidRotateV2Service {
     if (toDid) {
       const dids = agentContext.dependencyManager.resolve(DidsApi)
       const { didDocument } = await dids.resolveCreatedDidDocumentWithKeys(toDid)
-      newDid = didDocument.id
+      // A did:peer:4 given in its short form is sent in its long form, as the peer can only resolve that
+      newDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
       mediatorId = (await getMediationRecordForDidDocument(agentContext, didDocument))?.id
     } else {
       if (!routing) {

@@ -1,3 +1,4 @@
+import { getShortFormDidPeer4 } from '@credo-ts/core'
 import { filter, first, map, timeout } from 'rxjs/operators'
 import { Agent } from '../../../../../core/src/agent/Agent'
 import { createPeerDidDocumentFromServices, DidsModule, PeerDidNumAlgo } from '../../../../../core/src/modules/dids'
@@ -7,6 +8,7 @@ import { firstValueWithStackTrace, getAgentOptions } from '../../../../../core/t
 import type { DidCommConnectionStateChangedEvent } from '../DidCommConnectionEvents'
 import { DidCommConnectionEventTypes } from '../DidCommConnectionEvents'
 import { DidCommDidExchangeState, DidCommHandshakeProtocol } from '../models'
+import { createPeerDidFromServices, routingToServices } from '../services/helpers'
 
 import { InMemoryDidRegistry } from './InMemoryDidRegistry'
 
@@ -85,12 +87,19 @@ describe('Did Exchange numalgo settings', () => {
       createExternalDidForRequester: true,
     })
   })
+
+  test('Connect using the short form of a did:peer:4 of the requester', async () => {
+    await didExchangeNumAlgoBaseTest({
+      requesterDidPeer4ShortForm: true,
+    })
+  })
 })
 
 async function didExchangeNumAlgoBaseTest(options: {
   requesterNumAlgoSetting?: PeerDidNumAlgo
   responderNumAlgoSetting?: PeerDidNumAlgo
   createExternalDidForRequester?: boolean
+  requesterDidPeer4ShortForm?: boolean
 }) {
   // Make a common in-memory did registry for both agents
   const didRegistry = new InMemoryDidRegistry()
@@ -142,6 +151,7 @@ async function didExchangeNumAlgoBaseTest(options: {
   const waitForAliceRequest = waitForRequest(faberAgent, 'alice')
 
   let ourDid: string | undefined
+  let longFormDid: string | undefined
 
   if (options.createExternalDidForRequester) {
     // Create did externally
@@ -167,6 +177,17 @@ async function didExchangeNumAlgoBaseTest(options: {
         keys,
       },
     })
+  }
+
+  if (options.requesterDidPeer4ShortForm) {
+    const didRouting = await aliceAgent.didcomm.mediationRecipient.getRouting({})
+    const { didDocument } = await createPeerDidFromServices(
+      aliceAgent.context,
+      routingToServices(didRouting),
+      PeerDidNumAlgo.ShortFormAndLongForm
+    )
+    longFormDid = didDocument.id
+    ourDid = getShortFormDidPeer4(longFormDid)
   }
 
   let { connectionRecord: aliceConnectionRecord } = await aliceAgent.didcomm.oob.receiveInvitation(
@@ -195,6 +216,10 @@ async function didExchangeNumAlgoBaseTest(options: {
   )
 
   expect(aliceConnectionRecord).toBeConnectedWith(faberAliceConnectionRecord)
+  if (longFormDid) {
+    expect(aliceConnectionRecord.did).toEqual(longFormDid)
+    expect(faberAliceConnectionRecord.theirDid).toEqual(longFormDid)
+  }
 
   await aliceAgent.shutdown()
 

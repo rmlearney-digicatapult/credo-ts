@@ -66,7 +66,9 @@ import { DidCommConnectionService } from '../services'
 import { DidCommDidRotateV2Service } from '../services/DidCommDidRotateV2Service'
 import {
   createPeerDidForV2OOB,
+  createPeerDidFromServices,
   findOwnKeyAgreementKey,
+  routingToServices,
   toAbsoluteDidUrl,
   toKeyAgreement,
   toKeyAgreementDidUrl,
@@ -207,6 +209,36 @@ describe('Rotation E2E tests', () => {
         content: 'Message to previous did',
         connectionId: aliceBobConnection?.id,
       })
+    })
+  })
+
+  describe('Rotation to the short form of a did:peer:4', () => {
+    test('Rotate given the short form of a new did:peer:4 announces its long form', async () => {
+      if (!aliceBobConnection || !bobAliceConnection) throw new Error('connections not set up')
+      const routing = await aliceAgent.didcomm.mediationRecipient.getRouting({})
+      const { didDocument } = await createPeerDidFromServices(
+        aliceAgent.context,
+        routingToServices(routing),
+        PeerDidNumAlgo.ShortFormAndLongForm
+      )
+      const longFormDid = didDocument.id
+
+      const { newDid } = await aliceAgent.didcomm.connections.rotate({
+        connectionId: aliceBobConnection.id,
+        toDid: getShortFormDidPeer4(longFormDid),
+      })
+      await waitForAgentMessageProcessedEventSubject(aliceReplay, {
+        messageType: DidCommDidRotateAckMessage.type.messageTypeUri,
+      })
+
+      expect(newDid).toEqual(longFormDid)
+      expect((await aliceAgent.didcomm.connections.getById(aliceBobConnection.id)).did).toEqual(longFormDid)
+      expect((await bobAgent.didcomm.connections.getById(bobAliceConnection.id)).theirDid).toEqual(longFormDid)
+
+      const { threadId } = await bobAgent.didcomm.basicMessages.sendMessage(bobAliceConnection.id, 'Hello new did')
+      await expect(
+        waitForBasicMessageSubject(aliceReplay, { threadId, connectionId: aliceBobConnection.id })
+      ).resolves.toMatchObject({ content: 'Hello new did' })
     })
   })
 
@@ -1032,6 +1064,34 @@ describe('DIDComm V2 Ending a Relationship E2E tests', () => {
     const bobAfter = await bobAgent.didcomm.connections.findById(bobAliceConnection?.id!)
     expect(bobAfter?.theirDid).toEqual(newDid)
     expect(bobAfter?.previousTheirDids).toContain(oldAliceDid)
+  })
+
+  test('connections.rotate() to the short form of a did:peer:4 sends the long form to bob', async () => {
+    if (!aliceBobConnection || !bobAliceConnection) throw new Error('connections not set up')
+    const longFormDid = (
+      await createPeerDidForV2OOB(aliceAgent.context, await aliceAgent.didcomm.mediationRecipient.getRouting({}))
+    ).did
+
+    const { newDid } = await aliceAgent.didcomm.connections.rotate({
+      connectionId: aliceBobConnection.id,
+      toDid: getShortFormDidPeer4(longFormDid),
+    })
+
+    expect(newDid).toEqual(longFormDid)
+    expect((await aliceAgent.didcomm.connections.getById(aliceBobConnection.id)).did).toEqual(longFormDid)
+
+    const sent = await aliceAgent.didcomm.basicMessages.sendMessage(aliceBobConnection.id, 'after rotate to short form')
+    await expect(
+      waitForBasicMessageSubject(bobReplay, { threadId: sent.threadId, connectionId: bobAliceConnection.id })
+    ).resolves.toMatchObject({ content: 'after rotate to short form' })
+
+    const bobAfter = await bobAgent.didcomm.connections.getById(bobAliceConnection.id)
+    expect(bobAfter.theirDid).toEqual(longFormDid)
+
+    const reply = await bobAgent.didcomm.basicMessages.sendMessage(bobAliceConnection.id, 'reply to long form')
+    await expect(
+      waitForBasicMessageSubject(aliceReplay, { threadId: reply.threadId, connectionId: aliceBobConnection.id })
+    ).resolves.toMatchObject({ content: 'reply to long form' })
   })
 
   describe('from_prior handling', () => {
