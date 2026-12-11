@@ -542,6 +542,30 @@ describe('Did | DidDocument', () => {
     })
 
     it.each([
+      ['by reference', ['#k'], [method('did:example:123#k')]],
+      ['embedded', [method('did:example:123#k')], undefined],
+    ])(
+      'finds a method %s that shares its id with a service, which a generic lookup rejects',
+      (_, authentication, verificationMethod) => {
+        const shared = new DidDocument({
+          id: 'did:example:123',
+          verificationMethod,
+          authentication,
+          service: [new DidDocumentService({ id: '#k', type: 'Mediator', serviceEndpoint: 'https://example.com' })],
+        })
+        const sharedMethod = verificationMethod?.[0] ?? authentication[0]
+
+        for (const id of ['#k', 'did:example:123#k']) {
+          expect(shared.findVerificationMethodById(id)).toBe(sharedMethod)
+          expect(shared.getVerificationMethod(id)).toBe(sharedMethod)
+          expect(shared.getVerificationMethod(id, ['authentication'])).toBe(sharedMethod)
+          expect(() => shared.findResourceById(id)).toThrow(`Conflicting definitions of '${id}'`)
+        }
+        expect(shared.findVerificationMethodsByPurpose(['authentication'])).toEqual([sharedMethod])
+      }
+    )
+
+    it.each([
       ['#key', 'did:example:123#key'],
       ['?key=1', 'did:example:123?key=1'],
       ['/keys/1', 'did:example:123/keys/1'],
@@ -577,6 +601,7 @@ describe('Did | DidDocument', () => {
       const message = "Conflicting definitions of '#key' in did document 'did:example:123'"
 
       expect(() => conflicting.findResourceById('#key')).toThrow(message)
+      expect(() => conflicting.findVerificationMethodById('did:example:123#key')).toThrow('Conflicting definitions')
       expect(() => conflicting.getVerificationMethod('#key')).toThrow(message)
       expect(() => conflicting.getVerificationMethod('#key', ['assertionMethod'])).toThrow(message)
       expect(() => conflicting.getVerificationMethod('#key', ['authentication'])).toThrow('Conflicting definitions of')

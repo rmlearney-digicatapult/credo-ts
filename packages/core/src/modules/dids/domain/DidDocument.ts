@@ -112,28 +112,53 @@ export class DidDocument {
   }
 
   /**
-   * Finds the verification method or service with this id, which may be relative to the document.
-   * Throws when two services have the id, or the document gives it to definitions with different content.
+   * Finds the verification method or service with this id, which may be relative to the document. Throws when two
+   * services have the id, a verification method and a service share it, or two verification methods with it differ.
    */
   public findResourceById(id: string): VerificationMethod | DidDocumentService | undefined {
     const absoluteId = toAbsoluteDidUrl(this.id, id)
-    const hasId = (entry: string | VerificationMethod | DidDocumentService) =>
-      typeof entry !== 'string' && toAbsoluteDidUrl(this.id, entry.id) === absoluteId
+    const services = this.service?.filter((service) => toAbsoluteDidUrl(this.id, service.id) === absoluteId) ?? []
 
-    const verificationMethods = [
+    // Repeated service ids must be an error even when identical: https://www.w3.org/TR/did-1.0/#services
+    if (services.length > 1) {
+      throw new CredoError(`Conflicting definitions of '${id}' in did document '${this.id}'`)
+    }
+
+    return this.singleDefinition(id, absoluteId, [...this.verificationMethodsWithId(absoluteId), ...services])
+  }
+
+  /**
+   * Finds the verification method with this id, which may be relative to the document. Services are not searched, as
+   * DID Core 1.0 lets a service share the id of a verification method. Throws when methods with the id differ.
+   */
+  public findVerificationMethodById(id: string): VerificationMethod | undefined {
+    const absoluteId = toAbsoluteDidUrl(this.id, id)
+    return this.singleDefinition(id, absoluteId, this.verificationMethodsWithId(absoluteId))
+  }
+
+  private verificationMethodsWithId(absoluteId: string): VerificationMethod[] {
+    return [
       ...(this.verificationMethod ?? []),
       ...(this.authentication ?? []),
       ...(this.keyAgreement ?? []),
       ...(this.assertionMethod ?? []),
       ...(this.capabilityInvocation ?? []),
       ...(this.capabilityDelegation ?? []),
-    ].filter(hasId) as VerificationMethod[]
-    const services = this.service?.filter(hasId) ?? []
-    const [definition, ...repeats] = [...verificationMethods, ...services]
+    ].filter(
+      (entry): entry is VerificationMethod =>
+        typeof entry !== 'string' && toAbsoluteDidUrl(this.id, entry.id) === absoluteId
+    )
+  }
 
+  /** A document may repeat a definition, but only with the same content. */
+  private singleDefinition<Definition extends VerificationMethod | DidDocumentService>(
+    id: string,
+    absoluteId: string,
+    definitions: Definition[]
+  ): Definition | undefined {
+    const [definition, ...repeats] = definitions
     const content = (resource: unknown) => ({ ...JsonTransformer.toJSON(resource), id: absoluteId })
-    // Repeated service ids must be an error even when identical: https://www.w3.org/TR/did-1.0/#services
-    if (services.length > 1 || repeats.some((repeat) => !areObjectsEqual(content(definition), content(repeat)))) {
+    if (repeats.some((repeat) => !areObjectsEqual(content(definition), content(repeat)))) {
       throw new CredoError(`Conflicting definitions of '${id}' in did document '${this.id}'`)
     }
 
@@ -147,8 +172,8 @@ export class DidDocument {
    */
   public getVerificationMethod(id: string, allowedPurposes?: DidVerificationMethods[]): VerificationMethod {
     if (!allowedPurposes) {
-      const resource = this.findResourceById(id)
-      if (resource && !this.service?.includes(resource as DidDocumentService)) return resource as VerificationMethod
+      const verificationMethod = this.findVerificationMethodById(id)
+      if (verificationMethod) return verificationMethod
     } else {
       const absoluteId = toAbsoluteDidUrl(this.id, id)
       for (const purpose of allowedPurposes) {

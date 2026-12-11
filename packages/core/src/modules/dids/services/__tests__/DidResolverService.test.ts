@@ -751,6 +751,25 @@ describe('DidResolverService', () => {
       )
     })
 
+    it('dereferences a verification method that shares its id with a service, which dereference rejects', async () => {
+      const shared = JsonTransformer.fromJSON(
+        {
+          id: did,
+          verificationMethod: [{ id: '#k', type: 'Multikey', controller: did, publicKeyMultibase: 'z6Mk-key' }],
+          authentication: ['#k'],
+          service: [{ id: '#k', type: 'LinkedDomains', serviceEndpoint: 'https://example.com' }],
+        },
+        DidDocument
+      )
+      resolve.mockResolvedValue({ didDocument: shared, didDocumentMetadata: {}, didResolutionMetadata: {} })
+
+      const { verificationMethod } = await service.dereferenceVerificationMethod(context, `${did}#k`, {
+        allowedPurposes: ['authentication'],
+      })
+      expect(verificationMethod).toBe(shared.verificationMethod?.[0])
+      expect((await service.dereference(context, `${did}#k`)).dereferencingMetadata.error).toBe('invalidDidDocument')
+    })
+
     it('uses the resolver, then the cache unless disabled', async () => {
       await service.dereference(context, `${did}#key`)
       await service.dereference(context, `${did}#key`)

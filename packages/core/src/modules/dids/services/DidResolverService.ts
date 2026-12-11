@@ -306,7 +306,7 @@ export class DidResolverService {
     allowedPurposes: DidDereferenceVerificationMethodOptions['allowedPurposes']
   ): VerificationMethod {
     try {
-      didDocument.findResourceById(resourceId)
+      didDocument.findVerificationMethodById(resourceId)
     } catch (error) {
       throw new DidDereferencingError(error.message, 'invalidDidDocument', didUrl, { cause: error })
     }
