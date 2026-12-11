@@ -1,9 +1,6 @@
 import type { AgentContext } from '../../agent'
 import { CredoError } from '../../error'
-import { isDid } from '../../utils'
 import { type DidPurpose, DidsApi, type VerificationMethod } from '../dids'
-import { getSupportedVerificationMethodTypesForPublicJwk } from '../dids/domain/key-type/keyDidMapping'
-import { type KnownJwaSignatureAlgorithm, PublicJwk } from '../kms'
 import type { SingleValidationResult } from './models/W3cVerifyResult'
 
 export interface ResolvedSigner {
@@ -31,53 +28,6 @@ export async function resolveSigner(
   assertControlledByDid(verificationMethod, didDocument.id)
 
   return { verificationMethod, signer: didDocument.id }
-}
-
-/**
- * Resolves the signer of a JWT from its `kid`, or from the `iss` and `alg` when there is no
- * `kid`. When `iss` is present, it must be the signer.
- */
-export async function resolveJwtSigner(
-  agentContext: AgentContext,
-  { kid, iss, alg, purpose }: { kid?: string; iss?: string; alg: KnownJwaSignatureAlgorithm; purpose: DidPurpose[] }
-): Promise<ResolvedSigner> {
-  let resolved: ResolvedSigner
-
-  if (kid?.startsWith('#')) {
-    if (!iss || !isDid(iss)) {
-      throw new CredoError(`JWT 'iss' MUST be a did when 'kid' is a relative did url`)
-    }
-
-    resolved = await resolveSigner(agentContext, `${iss}${kid}`, purpose)
-  } else if (kid && isDid(kid)) {
-    resolved = await resolveSigner(agentContext, kid, purpose)
-  } else {
-    if (!iss) {
-      throw new CredoError(`JWT 'iss' MUST be present in payload when no 'kid' is specified`)
-    }
-
-    const jwkClass = PublicJwk.supportedPublicJwkClassForSignatureAlgorithm(alg)
-    const didDocument = await agentContext.dependencyManager.resolve(DidsApi).resolveDidDocument(iss)
-    const verificationMethods = didDocument.findVerificationMethodsByTypeAndPurpose(
-      getSupportedVerificationMethodTypesForPublicJwk(jwkClass),
-      purpose
-    )
-
-    if (verificationMethods.length !== 1) {
-      throw new CredoError(
-        `${verificationMethods.length === 0 ? 'No' : 'Multiple'} verification methods found for signer '${iss}' and key type '${jwkClass.name}' for alg '${alg}'. Unable to determine which public key is associated with the JWT.`
-      )
-    }
-
-    assertControlledByDid(verificationMethods[0], didDocument.id)
-    resolved = { verificationMethod: verificationMethods[0], signer: didDocument.id }
-  }
-
-  if (iss && resolved.signer !== iss) {
-    throw new CredoError(`JWT is signed by '${resolved.signer}', but its 'iss' is '${iss}'`)
-  }
-
-  return resolved
 }
 
 /**

@@ -1,4 +1,5 @@
 import { AgentContext } from '../../agent'
+import { jwsSignerFromHeader } from '../../crypto/jose/jwsSigner'
 import { CredoError, RecordNotFoundError } from '../../error'
 import type { JsonObject } from '../../types'
 import { asArray, isDid } from '../../utils'
@@ -20,7 +21,7 @@ import { W3cV2JwtVerifiableCredential } from './jwt-vc/W3cV2JwtVerifiableCredent
 import { W3cV2JwtVerifiablePresentation } from './jwt-vc/W3cV2JwtVerifiablePresentation'
 import { W3cV2EnvelopedVerifiableCredential } from './models/credential/W3cV2EnvelopedVerifiableCredential'
 import type { W3cV2Presentation, W3cV2PresentationCredentialEntry } from './models/presentation/W3cV2Presentation'
-import { resolveJwtSigner } from './resolveSigner'
+import { resolveSigner } from './resolveSigner'
 import { W3cV2SdJwtVerifiableCredential } from './sd-jwt-vc/W3cV2SdJwtVerifiableCredential'
 import { W3cV2SdJwtVerifiablePresentation } from './sd-jwt-vc/W3cV2SdJwtVerifiablePresentation'
 
@@ -255,36 +256,14 @@ export async function getSignerForJwt(
     | W3cV2SdJwtVerifiablePresentation,
   purpose: DidPurpose[]
 ) {
-  if (credential instanceof W3cV2JwtVerifiableCredential) {
-    return resolveJwtSigner(agentContext, {
-      alg: credential.jwt.header.alg as KnownJwaSignatureAlgorithm,
-      kid: credential.jwt.header.kid,
-      iss: credential.jwt.payload.iss ?? credential.resolvedCredential.issuerId,
-      purpose,
-    })
-  }
-  if (credential instanceof W3cV2JwtVerifiablePresentation) {
-    return resolveJwtSigner(agentContext, {
-      alg: credential.jwt.header.alg as KnownJwaSignatureAlgorithm,
-      kid: credential.jwt.header.kid,
-      iss: credential.jwt.payload.iss ?? credential.resolvedPresentation.holderId,
-      purpose,
-    })
-  }
-  if (credential instanceof W3cV2SdJwtVerifiableCredential) {
-    return resolveJwtSigner(agentContext, {
-      alg: credential.sdJwt.header.alg as KnownJwaSignatureAlgorithm,
-      kid: credential.sdJwt.header.kid,
-      iss: credential.sdJwt.payload.iss ?? credential.resolvedCredential.issuerId,
-      purpose,
-    })
-  }
-  return resolveJwtSigner(agentContext, {
-    alg: credential.sdJwt.header.alg as KnownJwaSignatureAlgorithm,
-    kid: credential.sdJwt.header.kid,
-    iss: credential.sdJwt.payload.iss ?? credential.resolvedPresentation.holderId,
-    purpose,
-  })
+  const { header, payload } = 'jwt' in credential ? credential.jwt : credential.sdJwt
+  const iss =
+    payload.iss ??
+    ('resolvedCredential' in credential
+      ? credential.resolvedCredential.issuerId
+      : credential.resolvedPresentation.holderId)
+
+  return resolveSigner(agentContext, jwsSignerFromHeader({ header, issuer: iss }).didUrl, purpose)
 }
 
 // The base context defines `nonce` only inside Data Integrity proofs, https://www.w3.org/TR/vc-data-model-2.0/#semantic-interoperability

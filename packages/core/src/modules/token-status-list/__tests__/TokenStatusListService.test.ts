@@ -2,11 +2,11 @@ import { StatusListCwt, StatusType } from '@owf/token-status-list'
 import { getAgentOptions } from '../../../../tests'
 import { Agent } from '../../../agent/Agent'
 import { JwsService, Jwt } from '../../../crypto'
+import { jwsSignerFromHeader } from '../../../crypto/jose/jwsSigner'
 import { CredoError } from '../../../error'
 import { KeyManagementApi, KnownJwaSignatureAlgorithms, PublicJwk } from '../../../modules/kms'
 import { JsonEncoder } from '../../../utils'
 import { DidDocument, DidKey, getJsonWebKey2020, parseDid, VerificationMethod } from '../../dids'
-import { getIssuerDidUrl } from '../../sd-jwt-vc/utils'
 import { X509Certificate, X509Service } from '../../x509'
 import type { CreateTokenStatusListOptions, UpdateTokenStatusListOptions } from '../TokenStatusListOptions'
 import { TokenStatusListService } from '../TokenStatusListService'
@@ -173,7 +173,7 @@ describe('TokenStatusListService', () => {
       const jwsService = agentContext.dependencyManager.resolve(JwsService)
 
       const { header, payload } = Jwt.fromSerializedJwt(result.statusList as string)
-      expect(header.kid).toStrictEqual(`#${parseDid(didUrl).fragment}`)
+      expect(header.kid).toStrictEqual(didUrl)
       expect(payload.iss).toStrictEqual(parseDid(didUrl).did)
       expect(payload.additionalClaims.status_list).toBeDefined()
 
@@ -185,7 +185,7 @@ describe('TokenStatusListService', () => {
       ).resolves.toBeTruthy()
     })
 
-    test('writes the full did url as kid when the verification method id is not a fragment', async () => {
+    test('signs with a key of a created did whose verification method id is a path', async () => {
       const did = 'did:web:status-issuer.example'
       const verificationMethodId = `${did}/keys/1`
       const pathKey = await kms.createKey({ type: { kty: 'EC', crv: 'P-256' } })
@@ -213,8 +213,8 @@ describe('TokenStatusListService', () => {
 
       const { header, payload } = Jwt.fromSerializedJwt(result.statusList as string)
       expect(header.kid).toStrictEqual(verificationMethodId)
-      // The did url a verifier builds from iss and kid
-      expect(getIssuerDidUrl(payload.iss as string, header.kid)).toStrictEqual(verificationMethodId)
+      // The did url a verifier takes from iss and kid
+      expect(jwsSignerFromHeader({ header, issuer: payload.iss }).didUrl).toStrictEqual(verificationMethodId)
     })
   })
 
@@ -322,7 +322,7 @@ describe('TokenStatusListService', () => {
       })
 
       const { header, payload } = Jwt.fromSerializedJwt(result.statusList as string)
-      expect(header.kid).toStrictEqual(`#${parseDid(didUrl).fragment}`)
+      expect(header.kid).toStrictEqual(didUrl)
       expect(payload.iss).toStrictEqual(parseDid(didUrl).did)
       await expect(
         agentContext.dependencyManager.resolve(JwsService).verifyJws(agentContext, {

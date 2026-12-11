@@ -1,8 +1,8 @@
 import { mockDereferenceVerificationMethod } from '../../../../tests/helpers'
 import { DidDocument, getJsonWebKey2020, VerificationMethod } from '../../dids'
 import { didDocumentToNumAlgo4Did, didToNumAlgo4DidDocument } from '../../dids/methods/peer/peerDidNumAlgo4'
-import { KnownJwaSignatureAlgorithms, PublicJwk } from '../../kms'
-import { resolveJwtSigner, resolveSigner, validateSignerIsExpectedParty } from '../resolveSigner'
+import { PublicJwk } from '../../kms'
+import { resolveSigner, validateSignerIsExpectedParty } from '../resolveSigner'
 
 const publicJwk = PublicJwk.fromPublicJwk({
   kty: 'OKP',
@@ -93,59 +93,6 @@ describe('resolveSigner', () => {
   test('rejects a verification method that is not listed under the purpose', async () => {
     await expect(resolveSigner(agentContext, issuerVerificationMethod.id, ['authentication'])).rejects.toThrow(
       'Unable to locate verification method'
-    )
-  })
-})
-
-describe('resolveJwtSigner', () => {
-  const alg = KnownJwaSignatureAlgorithms.EdDSA
-  const purpose = ['assertionMethod' as const]
-
-  test('resolves a relative kid against the iss', async () => {
-    await expect(
-      resolveJwtSigner(agentContext, { kid: '#key-1', iss: issuerDid, alg, purpose })
-    ).resolves.toMatchObject({
-      signer: issuerDid,
-    })
-  })
-
-  test('resolves an absolute kid without iss', async () => {
-    await expect(
-      resolveJwtSigner(agentContext, { kid: issuerVerificationMethod.id, alg, purpose })
-    ).resolves.toMatchObject({ signer: issuerDid })
-  })
-
-  test('resolves the only key for the alg of the iss when there is no kid', async () => {
-    await expect(resolveJwtSigner(agentContext, { iss: issuerDid, alg, purpose })).resolves.toMatchObject({
-      signer: issuerDid,
-    })
-  })
-
-  test('rejects an absolute kid of another DID than the iss', async () => {
-    const otherVerificationMethod = createVerificationMethod(signerDid)
-    const otherAgentContext = createAgentContext(
-      issuerDocument,
-      new DidDocument({
-        id: signerDid,
-        verificationMethod: [otherVerificationMethod],
-        assertionMethod: [otherVerificationMethod.id],
-      })
-    )
-
-    await expect(
-      resolveJwtSigner(otherAgentContext, { kid: otherVerificationMethod.id, iss: issuerDid, alg, purpose })
-    ).rejects.toThrow(`JWT is signed by '${signerDid}', but its 'iss' is '${issuerDid}'`)
-  })
-
-  test('rejects an absolute kid without iss that is controlled by another DID', async () => {
-    await expect(resolveJwtSigner(agentContext, { kid: signerVerificationMethod.id, alg, purpose })).rejects.toThrow(
-      `is controlled by '${issuerDid}', not by the DID document '${signerDid}' it is listed in`
-    )
-  })
-
-  test('rejects a JWT without kid and iss', async () => {
-    await expect(resolveJwtSigner(agentContext, { alg, purpose })).rejects.toThrow(
-      `JWT 'iss' MUST be present in payload when no 'kid' is specified`
     )
   })
 })

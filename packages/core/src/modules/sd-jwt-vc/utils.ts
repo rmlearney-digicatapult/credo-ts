@@ -1,9 +1,10 @@
 import type { Signer, Verifier } from '@sd-jwt/core'
 import { AgentContext } from '../../agent'
 import type { HashName } from '../../crypto'
+import { jwsSignerFromHeader } from '../../crypto/jose/jwsSigner'
 import { CredoError } from '../../error'
 import { TypedArrayEncoder } from '../../utils'
-import { type DidPurpose, DidsApi, getPublicJwkFromVerificationMethod, parseDid } from '../dids'
+import { type DidPurpose, DidsApi, getPublicJwkFromVerificationMethod } from '../dids'
 import { tryParseDid } from '../dids/domain/parse'
 import { isKnownJwaSignatureAlgorithm, type Jwk, KeyManagementApi, PublicJwk } from '../kms'
 import type { EncodedX509Certificate } from '../x509/X509ServiceOptions'
@@ -231,38 +232,9 @@ export function parseIssuerFromCredential(
   if (iss?.startsWith('did:')) {
     return {
       method: 'did',
-      didUrl: getIssuerDidUrl(iss, header.kid),
+      didUrl: jwsSignerFromHeader({ header: { alg: header.alg as string, kid: header.kid }, issuer: iss }).didUrl,
     }
   }
 
   throw new SdJwtVcError('Unsupported signing method for SD-JWT VC. Only did and x5c are supported at the moment.')
-}
-
-/**
- * Returns the did url of the issuer key from the `iss` did and the `kid` header. An absolute `kid` must belong to the `iss` did.
- */
-export function getIssuerDidUrl(iss: string, kid: unknown): string {
-  if (!kid) {
-    throw new SdJwtVcError('JWT does not contain a kid in the header')
-  }
-
-  const issuerKid = kid as string
-  if (issuerKid.startsWith('#')) {
-    return `${iss}${issuerKid}`
-  }
-
-  if (issuerKid.startsWith('did:')) {
-    const didFromKid = parseDid(issuerKid)
-    if (didFromKid.did !== iss) {
-      throw new SdJwtVcError(
-        `kid in header is an absolute DID URL, but the did (${didFromKid.did}) does not match with the 'iss' did (${iss})`
-      )
-    }
-
-    return issuerKid
-  }
-
-  throw new SdJwtVcError(
-    'Invalid issuer kid for did. Only absolute or relative (starting with #) did urls are supported.'
-  )
 }

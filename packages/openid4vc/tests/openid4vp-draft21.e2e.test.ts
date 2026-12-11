@@ -287,7 +287,7 @@ describe('OpenID4VP Draft 21', () => {
           compact: expect.any(String),
           header: {
             alg: 'EdDSA',
-            kid: '#z6MktiQQEqm2yapXBDt1WEVB3dqgvyzi96FuFANYmrgTrKV9',
+            kid: 'did:key:z6MktiQQEqm2yapXBDt1WEVB3dqgvyzi96FuFANYmrgTrKV9#z6MktiQQEqm2yapXBDt1WEVB3dqgvyzi96FuFANYmrgTrKV9',
             typ: 'dc+sd-jwt',
           },
           issuer: {
@@ -654,7 +654,7 @@ describe('OpenID4VP Draft 21', () => {
           compact: expect.any(String),
           header: {
             alg: 'EdDSA',
-            kid: '#z6MktiQQEqm2yapXBDt1WEVB3dqgvyzi96FuFANYmrgTrKV9',
+            kid: 'did:key:z6MktiQQEqm2yapXBDt1WEVB3dqgvyzi96FuFANYmrgTrKV9#z6MktiQQEqm2yapXBDt1WEVB3dqgvyzi96FuFANYmrgTrKV9',
             typ: 'dc+sd-jwt',
           },
           issuer: {

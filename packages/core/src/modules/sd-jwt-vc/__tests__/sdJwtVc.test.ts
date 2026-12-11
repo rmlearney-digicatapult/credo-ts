@@ -152,7 +152,7 @@ describe('sd-jwt-vc end to end test', () => {
       },
       header: {
         alg: 'EdDSA',
-        kid: '#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
+        kid: 'did:key:z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW#z6MktqtXNG8CDUY9PrrtoStFzeCnhpMmgxYL1gikcW3BzvNW',
         typ: 'dc+sd-jwt',
       },
       payload: {

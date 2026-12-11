@@ -2,15 +2,25 @@ import type { AgentContext } from '../../../agent/context'
 import { TrustedIssuerContext } from '../../../agent/TrustedIssuerContext'
 import type { VerifyJwsResult } from '../../../crypto/JwsService'
 import { JwsService } from '../../../crypto/JwsService'
+import { jwsSignerFromHeader } from '../../../crypto/jose/jwsSigner'
 import { CredoError } from '../../../error'
 import { injectable } from '../../../plugins'
 import { asArray, isDid, MessageValidator } from '../../../utils'
+import type { DidPurpose } from '../../dids'
 import { DidsApi } from '../../dids'
-import { getPublicJwkFromVerificationMethod } from '../../dids/domain/key-type/keyDidMapping'
-import type { KnownJwaSignatureAlgorithm } from '../../kms'
+import {
+  getPublicJwkFromVerificationMethod,
+  getSupportedVerificationMethodTypesForPublicJwk,
+} from '../../dids/domain/key-type/keyDidMapping'
+import { type KnownJwaSignatureAlgorithm, PublicJwk } from '../../kms'
 import { W3cJsonLdVerifiableCredential } from '../linked-data-proofs/models/W3cJsonLdVerifiableCredential'
 import type { W3cVerifyCredentialResult, W3cVerifyPresentationResult } from '../models'
-import { resolveJwtSigner, validateSignerIsExpectedParty } from '../resolveSigner'
+import {
+  assertControlledByDid,
+  type ResolvedSigner,
+  resolveSigner,
+  validateSignerIsExpectedParty,
+} from '../resolveSigner'
 import { validateCredentialSubjectAuthentication } from '../util'
 import type {
   W3cJwtSignCredentialOptions,
@@ -124,9 +134,8 @@ export class W3cJwtCredentialService {
         return validationResults
       }
 
-      const issuer = await resolveJwtSigner(agentContext, {
-        alg: credential.jwt.header.alg as KnownJwaSignatureAlgorithm,
-        kid: credential.jwt.header.kid,
+      const issuer = await this.resolveSigner(agentContext, {
+        header: credential.jwt.header,
         iss: credential.jwt.payload.iss,
         purpose: ['assertionMethod'],
       })
@@ -300,9 +309,8 @@ export class W3cJwtCredentialService {
         return validationResults
       }
 
-      const prover = await resolveJwtSigner(agentContext, {
-        alg: presentation.jwt.header.alg as KnownJwaSignatureAlgorithm,
-        kid: presentation.jwt.header.kid,
+      const prover = await this.resolveSigner(agentContext, {
+        header: presentation.jwt.header,
         iss: presentation.jwt.payload.iss,
         purpose: ['authentication'],
       })
@@ -394,5 +402,34 @@ export class W3cJwtCredentialService {
       validationResults.error = error
       return validationResults
     }
+  }
+
+  /** VCDM 1.1 lets a JWT leave out `kid`, as did-jwt does: https://www.w3.org/TR/vc-data-model-1.1/#jwt-encoding */
+  private async resolveSigner(
+    agentContext: AgentContext,
+    { header, iss, purpose }: { header: { alg: string; kid?: string }; iss?: string; purpose: DidPurpose[] }
+  ): Promise<ResolvedSigner> {
+    if (header.kid !== undefined) {
+      return resolveSigner(agentContext, jwsSignerFromHeader({ header, issuer: iss }).didUrl, purpose)
+    }
+    const alg = header.alg as KnownJwaSignatureAlgorithm
+    if (!iss) {
+      throw new CredoError(`JWT 'iss' MUST be present in payload when no 'kid' is specified`)
+    }
+
+    const jwkClass = PublicJwk.supportedPublicJwkClassForSignatureAlgorithm(alg)
+    const didDocument = await agentContext.dependencyManager.resolve(DidsApi).resolveDidDocument(iss)
+    const verificationMethods = didDocument.findVerificationMethodsByTypeAndPurpose(
+      getSupportedVerificationMethodTypesForPublicJwk(jwkClass),
+      purpose
+    )
+    if (verificationMethods.length !== 1) {
+      throw new CredoError(
+        `${verificationMethods.length === 0 ? 'No' : 'Multiple'} verification methods found for signer '${iss}' and key type '${jwkClass.name}' for alg '${alg}'. Unable to determine which public key is associated with the JWT.`
+      )
+    }
+
+    assertControlledByDid(verificationMethods[0], didDocument.id)
+    return { verificationMethod: verificationMethods[0], signer: didDocument.id }
   }
 }

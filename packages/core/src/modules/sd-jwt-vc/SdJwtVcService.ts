@@ -5,6 +5,7 @@ import { AgentContext } from '../../agent'
 import { TrustedIssuerContext } from '../../agent/TrustedIssuerContext'
 import type { TrustedIssuer } from '../../agent/TrustedIssuersForVerification'
 import { JwtPayload } from '../../crypto'
+import { jwsHeaderFromSigner, jwsSignerFromHeader } from '../../crypto/jose/jwsSigner'
 import { CredoError } from '../../error'
 import { injectable } from '../../plugins'
 import type { Query, QueryOptions } from '../../storage/StorageService'
@@ -35,7 +36,6 @@ import type { SdJwtVcTypeMetadata } from './typeMetadata'
 import {
   type CnfPayload,
   extractKeyFromHolderBinding,
-  getIssuerDidUrl,
   getSdJwtHashingAlgorithm,
   getSdJwtSigner,
   getSdJwtVerifier,
@@ -498,13 +498,7 @@ export class SdJwtVcService {
 
   private async extractKeyFromIssuer(agentContext: AgentContext, issuer: SdJwtVcIssuer, forSigning = false) {
     if (issuer.method === 'did') {
-      const parsedDid = parseDid(issuer.didUrl)
-      if (!parsedDid.fragment) {
-        throw new SdJwtVcError(
-          `didUrl '${issuer.didUrl}' does not contain a '#'. Unable to derive key from did document`
-        )
-      }
-
+      const { did } = parseDid(issuer.didUrl)
       let publicJwk: PublicJwk
       if (forSigning) {
         publicJwk = await resolveSigningPublicJwkFromDidUrl(agentContext, issuer.didUrl)
@@ -523,12 +517,9 @@ export class SdJwtVcService {
       }
       const alg = supportedSignatureAlgorithms[0]
 
-      return {
-        alg,
-        publicJwk,
-        iss: parsedDid.did,
-        kid: `#${parsedDid.fragment}`,
-      }
+      const { kid } = jwsHeaderFromSigner({ method: 'did', alg, didUrl: issuer.didUrl })
+
+      return { alg, publicJwk, iss: did, kid }
     }
 
     if (issuer.method === 'x5c') {
@@ -797,7 +788,10 @@ export class SdJwtVcService {
         )
       }
 
-      const didUrl = getIssuerDidUrl(statusListIssuerDid, header.kid)
+      const { didUrl } = jwsSignerFromHeader({
+        header: { alg: header.alg as string, kid: header.kid },
+        issuer: statusListIssuerDid,
+      })
       const { verificationMethod } = await agentContext.dependencyManager
         .resolve(DidsApi)
         .dereferenceVerificationMethod(didUrl, { allowedPurposes: ['assertionMethod'] })
