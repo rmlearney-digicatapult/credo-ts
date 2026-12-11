@@ -79,6 +79,16 @@ describe('DidCommDcqlProofFormatService', () => {
     )
   })
 
+  test("rejects a 'cnf.kid' that is not a DID URL before dereferencing it", async () => {
+    // A JWK thumbprint, which is a key id but names no key of a DID
+    const cnf = { kid: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs' }
+
+    // biome-ignore lint/complexity/useLiteralKeys: bracket access calls the private method with its real types
+    await expect(dcqlFormatService['resolveCnfKey'](agentContext, cnf)).rejects.toThrow(
+      "Credential must have a 'cnf' with a 'jwk' or an absolute DID URL 'kid'"
+    )
+  })
+
   describe('withUnsupportedFormatsUnmatched', () => {
     test('keeps the supported alternative option of a credential set', () => {
       const result = withUnsupportedFormatsUnmatched(queryResult([{ options: [['mdl'], ['pid']], required: true }]), [])
