@@ -138,6 +138,11 @@ export class PeerDidRegistrar implements DidRegistrar {
         }
       }
 
+      for (const key of keys) {
+        // Make sure the keys exists in the did document
+        didDocument.getVerificationMethod(key.didDocumentRelativeKeyId)
+      }
+
       checkKmsKeyReferences(
         agentContext,
         keys.map((key) => ({ keyId: key.kmsKeyId, backend: key.kmsBackend }))

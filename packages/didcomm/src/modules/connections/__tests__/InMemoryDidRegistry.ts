@@ -18,6 +18,8 @@ export class InMemoryDidRegistry implements DidRegistrar, DidResolver {
 
   public readonly allowsCaching = false
 
+  public allowsLocalDidRecord = false
+
   private dids: Record<string, DidDocument> = {}
 
   public async create(

@@ -297,6 +297,24 @@ describe('DidRegistrar', () => {
         })
       })
 
+      it('should return an error state for a key id that the did document does not have', async () => {
+        const result = await peerDidRegistrar.create(agentContext, {
+          method: 'peer',
+          didDocument,
+          options: {
+            numAlgo: PeerDidNumAlgo.MultipleInceptionKeyWithoutDoc,
+            // A relative path, which names did/key-1 rather than did#key-1
+            keys: [{ didDocumentRelativeKeyId: 'key-1', kmsKeyId: 'test' }],
+          },
+        })
+
+        expect(result.didState).toMatchObject({
+          state: 'failed',
+          reason: expect.stringContaining("Unable to locate verification method with id 'key-1'"),
+        })
+        expect(didRepositoryMock.save).not.toHaveBeenCalled()
+      })
+
       it('should store the did without the did document', async () => {
         const did =
           'did:peer:2.Vz6MkkjPVCX7M8D6jJSCQNzYb4T6giuSN8Fm463gWNZ65DMSc.SeyJzIjoiaHR0cHM6Ly9leGFtcGxlLmNvbSIsInQiOiJkaWQtY29tbXVuaWNhdGlvbiIsInByaW9yaXR5IjowLCJyZWNpcGllbnRLZXlzIjpbIiNrZXktMSJdLCJhIjpbImRpZGNvbW0vYWlwMjtlbnY9cmZjMTkiXX0'
@@ -306,10 +324,9 @@ describe('DidRegistrar', () => {
           didDocument,
           options: {
             numAlgo: PeerDidNumAlgo.MultipleInceptionKeyWithoutDoc,
-            // FIXME: it should check that the key id exists and starts with `#`
             keys: [
               {
-                didDocumentRelativeKeyId: '#a',
+                didDocumentRelativeKeyId: '#key-1',
                 kmsKeyId: 'test',
               },
             ],
@@ -360,10 +377,9 @@ describe('DidRegistrar', () => {
           didDocument: didDocument,
           options: {
             numAlgo: PeerDidNumAlgo.ShortFormAndLongForm,
-            // FIXME: it should check that the key id exists and starts with `#`
             keys: [
               {
-                didDocumentRelativeKeyId: '#a',
+                didDocumentRelativeKeyId: '#41fb2ec7-1f8b-42bf-91a2-4ef9092ddc16',
                 kmsKeyId: 'test',
               },
             ],
@@ -417,10 +433,9 @@ describe('DidRegistrar', () => {
           options: {
             numAlgo: PeerDidNumAlgo.ShortFormAndLongForm,
 
-            // FIXME: it should check that the key id exists and starts with `#`
             keys: [
               {
-                didDocumentRelativeKeyId: '#a',
+                didDocumentRelativeKeyId: '#41fb2ec7-1f8b-42bf-91a2-4ef9092ddc16',
                 kmsKeyId: 'test',
               },
             ],
