@@ -9,7 +9,9 @@ import {
   JwsService,
   Kms,
   type Logger,
+  parseDid,
   TypedArrayEncoder,
+  tryParseDid,
 } from '@credo-ts/core'
 import { computeApu, computeApv } from './apuApv'
 import type {
@@ -190,7 +192,7 @@ export class DidCommV2EnvelopeService {
       )
     }
 
-    assertSignedFrom(plaintext.from, signer.kid.split('#')[0])
+    assertSignedFrom(plaintext.from, parseDid(signer.kid).did)
 
     // kid goes only in the unprotected header, as in the spec's Appendix C.2 vectors.
     // didcomm-rust and didcomm-python require it there.
@@ -453,7 +455,7 @@ export class DidCommV2EnvelopeService {
     }
 
     const plaintext = JsonEncoder.fromBase64Url(signedMessage.payload) as DidCommV2PlaintextMessage
-    assertSignedFrom(plaintext.from, kid.split('#')[0])
+    assertSignedFrom(plaintext.from, parseDid(kid).did)
 
     this.logger.debug('Verified DIDComm v2 signed message', { type: plaintext.type, kid, alg })
 
@@ -496,12 +498,14 @@ export class DidCommV2EnvelopeService {
   }
 }
 
-// A signed message MUST have a `from` that matches the signer: https://identity.foundation/didcomm-messaging/spec/v2.1/#message-headers
+// A signed message MUST have a `from` whose DID matches the signer. It can be a DID URL, but not with a fragment:
+// https://identity.foundation/didcomm-messaging/spec/v2.1/#message-headers
 function assertSignedFrom(from: unknown, signerDid: string): void {
   if (typeof from !== 'string') {
     throw new CredoError("A DIDComm v2 signed message must have a 'from' header")
   }
-  if (!areEquivalentDidPeer4Forms(from, signerDid)) {
+  const parsedFrom = tryParseDid(from)
+  if (!parsedFrom || parsedFrom.fragment !== undefined || !areEquivalentDidPeer4Forms(parsedFrom.did, signerDid)) {
     throw new CredoError(`Plaintext 'from' (${from}) does not match signer DID (${signerDid})`)
   }
 }
@@ -527,12 +531,12 @@ function assertOneDidAndCurve(recipients: DidCommV2EnvelopeRecipient[]): DidComm
   }
 
   const curve = getKeyAgreementCurve(first.key)
-  const did = first.kid.split('#')[0]
+  const did = parseDid(first.kid).did
   for (const { key, kid } of others) {
     if (getKeyAgreementCurve(key) !== curve) {
       throw new CredoError('DIDComm v2 pack requires all recipient keys on the same curve')
     }
-    if (kid.split('#')[0] !== did) {
+    if (parseDid(kid).did !== did) {
       throw new CredoError('DIDComm v2 pack requires all recipient keys to belong to the same DID')
     }
   }

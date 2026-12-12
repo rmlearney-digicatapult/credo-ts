@@ -25,6 +25,7 @@ import {
   NewDidCommV2Service,
   NewDidCommV2ServiceEndpoint,
   PeerDidNumAlgo,
+  parseDid,
   type ResolvedDidCommService,
   TypedArrayEncoder,
   toAbsoluteDidUrl,
@@ -100,9 +101,9 @@ export function getServiceEndpointEntries(
  * did:peer:4 document may carry the other form of the DID the peer knows us by, and `from` follows the skid.
  */
 export function toDidUrlOfDid(didUrl: string, did: string): string {
-  const [urlDid, fragment] = didUrl.split('#')
-  if (urlDid === did || fragment === undefined || !areEquivalentDidPeer4Forms(urlDid, did)) return didUrl
-  return `${did}#${fragment}`
+  const urlDid = parseDid(didUrl).did
+  if (urlDid === did || urlDid === didUrl || !areEquivalentDidPeer4Forms(urlDid, did)) return didUrl
+  return `${did}${didUrl.slice(urlDid.length)}`
 }
 
 /**
