@@ -430,7 +430,8 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
     return (
       (created && this.findAddressedKey(created.didDocument, recipientKey)) ?? {
         publicJwk: recipientKey,
-        skid: toKeyAgreementDidUrl(recipientKey),
+        // Named by its did:key, built without the key id, as that is the KMS key id of our key
+        skid: toKeyAgreementDidUrl(Kms.PublicJwk.fromFingerprint(recipientKey.fingerprint)),
       }
     )
   }

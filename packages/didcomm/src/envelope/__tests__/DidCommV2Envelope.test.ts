@@ -95,9 +95,14 @@ describe('DidCommV2Envelope', () => {
 
   it('keeps the addressed key when the current DID has no key on the peer curve', async () => {
     const current = await createKeyAgreementDid()
-    const createP256Key = async () =>
-      Kms.PublicJwk.fromPublicJwk((await agent.kms.createKey({ type: { kty: 'EC', crv: 'P-256' } })).publicJwk)
-    const addressedKey = await createP256Key()
+    const createP256Key = async (keyId?: string) => {
+      const { publicJwk } = await agent.kms.createKey({ keyId, type: { kty: 'EC', crv: 'P-256' } })
+      const key = Kms.PublicJwk.fromPublicJwk(publicJwk)
+      key.keyId = publicJwk.kid
+      return key
+    }
+    // A KMS key id can look like a DID URL, and still must not name the key on the wire
+    const addressedKey = await createP256Key(`did:example:${utils.uuid()}#key-1`)
     const peerKey = await createP256Key()
 
     const connection = new DidCommConnectionRecord({
@@ -116,7 +121,7 @@ describe('DidCommV2Envelope', () => {
     })
 
     expect(keys.senderKey?.fingerprint).toBe(addressedKey.fingerprint)
-    expect(keys.senderKeySkid).toBe(toKeyAgreementDidUrl(addressedKey))
+    expect(keys.senderKeySkid).toBe(`${new DidKey(addressedKey).did}#${addressedKey.fingerprint}`)
   })
 
   it('sets from to the skid DID on a connectionless authcrypt message', async () => {

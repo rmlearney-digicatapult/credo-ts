@@ -28,6 +28,7 @@ import {
   type ResolvedDidCommService,
   TypedArrayEncoder,
   toAbsoluteDidUrl,
+  tryParseDid,
 } from '@credo-ts/core'
 import { convertPublicKeyToX25519 } from '@stablelib/ed25519'
 import { DidCommModuleConfig } from '../../../DidCommModuleConfig'
@@ -64,11 +65,13 @@ export function toKeyAgreement(jwk: Kms.PublicJwk): DidCommV2KeyAgreementJwk {
 }
 
 /**
- * DID URL of a keyAgreement key, for use as a DIDComm v2 `kid` or `skid`. For Ed25519 the did:key
- * fragment is the derived X25519 fingerprint, because that is the keyAgreement verification method.
+ * DID URL of a keyAgreement key, for use as a DIDComm v2 `kid` or `skid`: the DID URL a key of a peer was resolved
+ * from, else its did:key, where for Ed25519 the fragment is the derived X25519 fingerprint, because that is the
+ * keyAgreement verification method. Our own keys carry their KMS key id, so they must be passed without it.
  */
 export function toKeyAgreementDidUrl(jwk: Kms.PublicJwk): string {
-  if (jwk.hasKeyId && jwk.keyId.startsWith('did:') && jwk.keyId.includes('#')) return jwk.keyId
+  const parsedKeyId = jwk.hasKeyId ? tryParseDid(jwk.keyId) : null
+  if (parsedKeyId && parsedKeyId.did !== jwk.keyId) return jwk.keyId
   return `${new DidKey(jwk).did}#${toKeyAgreement(jwk).fingerprint}`
 }
 

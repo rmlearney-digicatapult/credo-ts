@@ -112,6 +112,30 @@ describe('getConnectionlessOutboundMessageContext', () => {
     })
   })
 
+  test('names the sender key by its did:key and not by a kms key id that looks like a DID URL', async () => {
+    const outOfBandRecord = getMockOutOfBand({
+      role: DidCommOutOfBandRole.Sender,
+      state: DidCommOutOfBandState.AwaitResponse,
+      recipientKeys: [ourDidKey.did],
+      invitationInlineServiceKeys: [
+        { recipientKeyFingerprint: ourPublicJwk.fingerprint, kmsKeyId: 'did:example:kms#key-1', kmsBackend: 'askar' },
+      ],
+    })
+    mockFunction(outOfBandRepository.findSingleByQuery).mockResolvedValue(null)
+    mockFunction(outOfBandRepository.findByQuery).mockResolvedValue([outOfBandRecord])
+
+    const outboundMessageContext = await getConnectionlessOutboundMessageContext(agentContext, {
+      ...getMessages(),
+      message: new TestMessage(),
+      associatedRecord: outOfBandRecord,
+    })
+
+    expect(outboundMessageContext.serviceParams?.senderKey.keyId).toEqual('did:example:kms#key-1')
+    expect(outboundMessageContext.serviceParams?.senderKeySkid).toEqual(
+      `${ourDidKey.did}#${ourPublicJwk.convertTo(Kms.X25519PublicJwk).fingerprint}`
+    )
+  })
+
   test('prefers the out of band record with our key inline when several records are tagged with our key', async () => {
     mockFunction(outOfBandRepository.findSingleByQuery).mockResolvedValue(null)
     mockFunction(outOfBandRepository.findByQuery).mockResolvedValue([didOutOfBandRecord, senderOutOfBandRecord])
