@@ -17,6 +17,7 @@ import {
   type Logger,
   NewDidCommV2Service,
   NewDidCommV2ServiceEndpoint,
+  parseDid,
   RecordDuplicateError,
   RecordNotFoundError,
   TypedArrayEncoder,
@@ -190,7 +191,7 @@ export class DidCommMediatorService {
       }
       // `next` is a DID, or a key of the recipient on the last hop, while the keylist holds canonical
       // (did:peer:4 short form) DIDs: https://identity.foundation/didcomm-messaging/spec/v2.1/#routing-protocol-20
-      const nextDid = message.next.split('#')[0]
+      const nextDid = parseDid(message.next).did
       recipientDid = getShortFormDidPeer4(nextDid)
       mediationRecord = await this.mediationRepository.findSingleByRecipientDid(agentContext, recipientDid)
       if (!mediationRecord && isDidKey(nextDid)) {

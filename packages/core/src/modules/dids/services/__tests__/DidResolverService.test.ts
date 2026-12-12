@@ -1,6 +1,7 @@
 import { getAgentConfig, getAgentContext, mockFunction } from '../../../../../tests/helpers'
 import { JsonTransformer } from '../../../../utils/JsonTransformer'
 import { CacheModuleConfig, InMemoryLruCache } from '../../../cache'
+import { PublicJwk } from '../../../kms'
 import didKeyEd25519Fixture from '../../__tests__/__fixtures__/didKeyEd25519.json'
 import { DidDereferencingError } from '../../DidDereferencingError'
 import { DidsModuleConfig, type DidsModuleConfigOptions } from '../../DidsModuleConfig'
@@ -804,6 +805,34 @@ describe('DidResolverService', () => {
         service.resolveVerificationMethodFromCreatedDidRecord(context, `${did}?versionId=2#key`)
       ).rejects.toMatchObject({ code: 'featureNotSupported' })
       expect(getCreatedDids).not.toHaveBeenCalled()
+    })
+
+    it('binds a created did key without a record key to its legacy key id, not the kid of its published jwk', async () => {
+      const publicJwk = PublicJwk.fromPublicKey({ kty: 'OKP', crv: 'X25519', publicKey: new Uint8Array(32).fill(1) })
+      // The published document points the method at another KMS key, and the record doesn't list the method
+      const published = JsonTransformer.fromJSON(
+        {
+          id: did,
+          keyAgreement: [
+            {
+              id: '#x25519',
+              type: 'JsonWebKey2020',
+              controller: did,
+              publicKeyJwk: { ...publicJwk.toJson(), kid: 'other' },
+            },
+          ],
+        },
+        DidDocument
+      )
+      getCreatedDids.mockResolvedValue([new DidRecord({ did, role: DidDocumentRole.Created, didDocument: published })])
+
+      const { publicJwk: bound } = await service.resolveVerificationMethodFromCreatedDidRecord(
+        context,
+        `${did}#x25519`,
+        ['keyAgreement']
+      )
+
+      expect(bound.keyId).toBe(publicJwk.legacyKeyId)
     })
 
     it('returns invalidDidDocument for conflicting definitions', async () => {

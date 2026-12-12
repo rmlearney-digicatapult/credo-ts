@@ -9,7 +9,9 @@ import {
   getShortFormDidPeer4,
   injectable,
   Kms,
+  parseDid,
   toAbsoluteDidUrl,
+  tryParseDid,
   utils,
 } from '@credo-ts/core'
 import type { DidCommEnvelopeKey, EnvelopeKeys } from '../DidCommEnvelopeService'
@@ -184,7 +186,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
     const theirDid =
       (connection?.theirDid && connection.theirDid.length > 0 ? connection.theirDid : undefined) ??
       (typeof tagsTheirDid === 'string' && tagsTheirDid.length > 0 ? tagsTheirDid : undefined)
-    const skidDid = keys.senderKeySkid.startsWith('did:') ? keys.senderKeySkid.split('#')[0] : undefined
+    const skidDid = tryParseDid(keys.senderKeySkid)?.did
 
     const plaintext = buildV2PlaintextFromMessage(message, {
       // from MUST match the skid, byte for byte for a strict peer, so it never takes another did:peer:4 form
@@ -224,19 +226,30 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
     const { recipientKey, matchedKid } = resolved
     // A kid or a skid can name a did:peer:4 by its short form. The rest of the agent gets the form of the
     // stored record, which is the long form, so that it finds the connection of the two DIDs.
-    const recipientDid = resolved.recipientDid ?? matchedKid.split('#')[0]
+    const recipientDid = resolved.recipientDid ?? parseDid(matchedKid).did
 
     let resolvedSenderDid: string | undefined
     const { plaintext, senderKey, senderKid } = await this.envelopeService.unpack(agentContext, encryptedMessage, {
       recipientKey,
       matchedKid,
+      // The skid names a keyAgreement method of the sender, so a bare DID names no key and is rejected
       resolveSenderKey: async (skid) => {
-        const sender = await this.keyResolver.resolveSender(agentContext, skid)
-        resolvedSenderDid = sender?.did
-        return sender?.publicJwk ?? null
+        try {
+          const { verificationMethod, didDocument } = await agentContext
+            .resolve(DidsApi)
+            .dereferenceVerificationMethod(skid, { allowedPurposes: ['keyAgreement'] })
+          resolvedSenderDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
+          const senderKey = getPublicJwkFromVerificationMethod(verificationMethod)
+          // Named by its verification method in record form, so the kid of a published jwk is never taken as a
+          // KMS key id
+          senderKey.keyId = toAbsoluteDidUrl(resolvedSenderDid, verificationMethod.id)
+          return senderKey
+        } catch {
+          return null
+        }
       },
     })
-    const senderDid = senderKid ? (resolvedSenderDid ?? senderKid.split('#')[0]) : undefined
+    const senderDid = senderKid ? resolvedSenderDid : undefined
 
     // Sign-then-encrypt: the decrypted bytes are a JWS. Verify it and use the inner plaintext.
     let unwrapped: DidCommV2PlaintextMessage = plaintext
@@ -307,7 +320,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
 
     agentContext.config.logger.warn("DIDComm v2 plaintext 'to' does not contain the DID the message was encrypted to", {
       to,
-      ourDid: matchedKid.split('#')[0],
+      ourDid: parseDid(matchedKid).did,
     })
   }
 
@@ -367,7 +380,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
       },
     })
 
-    return { plaintext, signerDid: signerDid ?? signers[0].kid.split('#')[0] }
+    return { plaintext, signerDid: signerDid ?? parseDid(signers[0].kid).did }
   }
 
   // ── Return routing ────────────────────────────────────────────────────
@@ -464,12 +477,12 @@ export function toV2EnvelopeRecipients(
   if (!first) {
     throw new CredoError('DIDComm v2 pack requires a supported recipient key')
   }
-  const did = first.kid.split('#')[0]
+  const did = parseDid(first.kid).did
   const sameDidAndCurve: DidCommV2EnvelopeRecipient[] = []
   for (const recipient of recipients) {
     if (
       recipient.key.JwkClass === first.key.JwkClass &&
-      recipient.kid.split('#')[0] === did &&
+      parseDid(recipient.kid).did === did &&
       !sameDidAndCurve.some(({ kid }) => kid === recipient.kid)
     ) {
       sameDidAndCurve.push(recipient)
@@ -492,10 +505,13 @@ function assertAuthcryptFrom(from: unknown, senderDid: string): string {
 }
 
 function isAddressedTo(to: unknown, matchedKid: string): boolean {
-  const ourDid = matchedKid.split('#')[0]
+  const ourDid = parseDid(matchedKid).did
   return (
     Array.isArray(to) &&
-    to.some((entry) => typeof entry === 'string' && areEquivalentDidPeer4Forms(entry.split('#')[0], ourDid))
+    to.some((entry) => {
+      const entryDid = typeof entry === 'string' ? tryParseDid(entry)?.did : undefined
+      return entryDid !== undefined && areEquivalentDidPeer4Forms(entryDid, ourDid)
+    })
   )
 }
 
@@ -523,7 +539,7 @@ export async function wrapInV2Forward(
 
   for (let i = 0; i < routingKeysReversed.length; i++) {
     const routingKey = routingKeysReversed[i]
-    const next = i === 0 ? recipientNext : toKeyAgreementDidUrl(routingKeysReversed[i - 1]).split('#')[0]
+    const next = i === 0 ? recipientNext : parseDid(toKeyAgreementDidUrl(routingKeysReversed[i - 1])).did
 
     const attachment = {
       id: utils.uuid(),
@@ -531,7 +547,7 @@ export async function wrapInV2Forward(
       data: { json: payload },
     }
     const forwardPlaintext = DidCommForwardV2Message.createV2PlaintextMessage({
-      to: [toKeyAgreementDidUrl(routingKey).split('#')[0]],
+      to: [parseDid(toKeyAgreementDidUrl(routingKey)).did],
       next,
       attachments: [attachment],
       expiresTime: options.expiresTime,

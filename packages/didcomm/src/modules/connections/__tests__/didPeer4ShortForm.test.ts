@@ -153,14 +153,9 @@ describe('did:peer:4 short form in DIDComm v2 key resolution', () => {
     expect(resolved?.recipientDid).toBe(longFormDid)
   })
 
-  test('a sender named by the short form of a stored did resolves to the long form', async () => {
+  test('the record form of a short form did:peer:4 is its stored long form', async () => {
     const { longFormDid, shortFormDid } = await createPeerDid4()
-    const fragment = await getKeyAgreementFragment(longFormDid)
     const keyResolver = agent.context.resolve(DidCommV2KeyResolver)
-
-    const sender = await keyResolver.resolveSender(agent.context, `${shortFormDid}${fragment}`)
-    expect(sender?.did).toBe(longFormDid)
-    expect(sender?.publicJwk.keyId).toBe(`${longFormDid}${fragment}`)
 
     expect(await keyResolver.toRecordFormDid(agent.context, shortFormDid)).toBe(longFormDid)
     // A short form without a stored long form stays as it is
