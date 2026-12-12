@@ -429,24 +429,25 @@ export class DidCommDidRotateV2Service {
    * https://identity.foundation/didcomm-messaging/spec/v2.1/#did-rotation
    */
   public async verifyFromPrior(agentContext: AgentContext, jws: string): Promise<FromPriorPayload> {
-    const resolver = agentContext.dependencyManager.resolve(DidResolverService)
-    const dids = agentContext.dependencyManager.resolve(DidsApi)
-
     const result = await this.jwsService.verifyJws(agentContext, {
       jws,
       allowedJwsSignerMethods: ['did'],
       resolveJwsSigner: async ({ protectedHeader }) => {
-        const { iss } = await this.decodeFromPrior(agentContext, jws)
         const kid = typeof protectedHeader.kid === 'string' ? protectedHeader.kid : undefined
         if (!kid) {
           throw new CredoError("from_prior JWT protected header missing 'kid'")
         }
 
-        const didDocument = await this.resolveDidDocument(agentContext, iss, dids, resolver)
-        const vm = didDocument.getVerificationMethod(kid, ['authentication'])
-        const publicJwk = getPublicJwkFromVerificationMethod(vm)
+        const { iss } = await this.decodeFromPrior(agentContext, jws)
+        const { verificationMethod, didDocument } = await agentContext
+          .resolve(DidsApi)
+          .dereferenceVerificationMethod(kid, { allowedPurposes: ['authentication'] })
+        // iss has the form of its stored record, and the kid may name the DID by either did:peer:4 form
+        if ((getLongFormDidPeer4(didDocument) ?? didDocument.id) !== iss) {
+          throw new CredoError(`from_prior JWT 'kid' '${kid}' is not a key of its 'iss' '${iss}'`)
+        }
 
-        return { method: 'did', didUrl: kid, jwk: publicJwk }
+        return { method: 'did', didUrl: kid, jwk: getPublicJwkFromVerificationMethod(verificationMethod) }
       },
     })
 
@@ -526,20 +527,6 @@ export class DidCommDidRotateV2Service {
     }
     const first = didDocument.authentication[0]
     return typeof first === 'string' ? didDocument.getVerificationMethod(first, ['authentication']) : first
-  }
-
-  private async resolveDidDocument(
-    agentContext: AgentContext,
-    did: string,
-    dids: DidsApi,
-    resolver: DidResolverService
-  ): Promise<DidDocument> {
-    try {
-      const { didDocument } = await dids.resolveCreatedDidDocumentWithKeys(did)
-      return didDocument
-    } catch {
-      return resolver.resolveDidDocument(agentContext, did)
-    }
   }
 
   private emitDidRotatedEvent(

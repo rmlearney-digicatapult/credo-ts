@@ -97,6 +97,32 @@ describe('DidCommV2Envelope', () => {
     expect(plaintextMessage.from).toBe(current.did)
   })
 
+  it('names each of our did:peer:4s in to by its long form, also one the kid does not name', async () => {
+    const sender = await createKeyAgreementDid()
+    const recipient = await createKeyAgreementDid()
+    const other = await createKeyAgreementDid()
+    const encrypted = await agent.dependencyManager.resolve(DidCommV2EnvelopeService).pack(
+      agent.context,
+      {
+        id: utils.uuid(),
+        type: DidCommTrustPingMessage.type.messageTypeUri,
+        from: sender.did,
+        to: [getShortFormDidPeer4(recipient.did), getShortFormDidPeer4(other.did)],
+      },
+      {
+        senderKey: sender.publicJwk,
+        senderKeySkid: sender.didUrl,
+        recipients: [{ key: recipient.publicJwk, kid: recipient.didUrl }],
+      }
+    )
+
+    const { plaintextMessage } = await agent.dependencyManager
+      .resolve(DidCommV2Envelope)
+      .unpack(agent.context, encrypted)
+
+    expect(plaintextMessage.to).toEqual([recipient.did, other.did])
+  })
+
   it('finds our recipient key after the kid of another recipient that is a malformed did:key', async () => {
     const recipient = await createKeyAgreementDid()
     const encrypted = await agent.dependencyManager

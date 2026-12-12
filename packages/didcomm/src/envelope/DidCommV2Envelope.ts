@@ -281,11 +281,14 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
 
     this.warnIfNotAddressedToUs(agentContext, unwrapped.to, matchedKid)
 
+    // Each DID of `to` in the form of its stored record, also those the kid does not name
     const toInRecordForm = Array.isArray(unwrapped.to)
       ? [
           ...new Set(
-            unwrapped.to.map((entry) =>
-              typeof entry === 'string' && areEquivalentDidPeer4Forms(entry, recipientDid) ? recipientDid : entry
+            await Promise.all(
+              unwrapped.to.map((entry) =>
+                typeof entry === 'string' ? this.keyResolver.toRecordFormDid(agentContext, entry) : entry
+              )
             )
           ),
         ]
@@ -340,8 +343,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
       `Verified DIDComm v2 signed message of type '${plaintext.type}' from '${plaintext.from}'`
     )
 
-    // As for an encrypted message, the rest of the agent gets a did:peer:4 in the form of its stored record.
-    // No kid names the recipient of a signed message, so the store tells which entries of `to` it holds.
+    // As for an encrypted message, the rest of the agent gets each did:peer:4 of `to` in the form of its stored record
     const to = Array.isArray(plaintext.to)
       ? [
           ...new Set(
