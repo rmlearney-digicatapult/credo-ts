@@ -4,7 +4,6 @@ import {
   CredoError,
   DidRepository,
   DidsApi,
-  getShortFormDidPeer4,
   InjectionSymbols,
   inject,
   injectable,
@@ -54,11 +53,9 @@ import type { DidCommV2KeyAgreementJwk, DidCommV2SignedMessageWire } from './v2'
 
 const FIRST_MESSAGE_CONNECTION_ID_NAMESPACE = '6b238103-2e51-4a24-9fd0-8d4223f63b08'
 
+// Both DIDs have the form of their stored record, so the forms of a did:peer:4 give one id
 const firstMessageConnectionId = (ourDid: string, theirDid: string): string =>
-  utils.uuidFromName(
-    [ourDid, theirDid].map((did) => getShortFormDidPeer4(did)).join(' '),
-    FIRST_MESSAGE_CONNECTION_ID_NAMESPACE
-  )
+  utils.uuidFromName(`${ourDid} ${theirDid}`, FIRST_MESSAGE_CONNECTION_ID_NAMESPACE)
 
 // The `to` header comes from the sender, so the entries that are not a string are dropped
 const getRecipientDids = (plaintextMessage: DidCommPlaintextMessage): string[] =>
