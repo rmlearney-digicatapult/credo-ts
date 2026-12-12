@@ -132,7 +132,8 @@ export async function getConnectionlessOutboundMessageContext(
   if (!senderKey.hasKeyId) {
     await setSenderKeyId(agentContext, senderKey, outOfBandRecord)
   }
-  const senderKeySkid = toKeyAgreementDidUrl(senderKey)
+  // Named by its did:key, built without the key id, as that is the KMS key id of our key
+  const senderKeySkid = toKeyAgreementDidUrl(Kms.PublicJwk.fromFingerprint(senderKey.fingerprint))
 
   return new DidCommOutboundMessageContext(message, {
     agentContext: agentContext,
