@@ -31,7 +31,7 @@ import { DidCommEmptyMessage } from '../../../messages'
 import type { DidCommRouting } from '../../../models'
 import { DidCommOutboundMessageContext, OutboundMessageSendStatus } from '../../../models'
 import { DidCommDocumentService } from '../../../services/DidCommDocumentService'
-import { DidCommV2EnvelopeService, type DidCommV2PlaintextMessage } from '../../../v2'
+import { DidCommV2EnvelopeService, DidCommV2KeyResolver, type DidCommV2PlaintextMessage } from '../../../v2'
 import { DidCommRoutingService } from '../../routing/services/DidCommRoutingService'
 import { getMediationRecordForDidDocument } from '../../routing/services/helpers'
 import type { DidCommConnectionDidRotatedEvent } from '../DidCommConnectionEvents'
@@ -159,11 +159,7 @@ export class DidCommDidRotateV2Service {
     const pending = connection.metadata.get(DidCommConnectionMetadataKeys.DidRotateV2)
     if (!pending) return
     if (!inboundTo?.length || !connection.did) return
-    if (
-      !inboundTo.includes(connection.did) &&
-      inboundTo.every((to) => !areEquivalentDidPeer4Forms(to, connection.did as string))
-    )
-      return
+    if (!inboundTo.includes(connection.did)) return
 
     connection.metadata.delete(DidCommConnectionMetadataKeys.DidRotateV2)
     await agentContext.dependencyManager.resolve(DidCommConnectionService).update(agentContext, connection)
@@ -180,7 +176,7 @@ export class DidCommDidRotateV2Service {
     jws: string,
     senderDid: string | undefined
   ): Promise<'applied' | 'already-applied' | 'ignored'> {
-    if (this.isAppliedFromPrior(connection, this.decodeFromPrior(jws))) return 'already-applied'
+    if (this.isAppliedFromPrior(connection, await this.decodeFromPrior(agentContext, jws))) return 'already-applied'
 
     const payload = await this.verifyFromPrior(agentContext, jws)
 
@@ -190,7 +186,7 @@ export class DidCommDidRotateV2Service {
     }
 
     if (
-      !areEquivalentDidPeer4Forms(payload.iss, connection.theirDid) &&
+      payload.iss !== connection.theirDid &&
       !(await this.isVerifiedAlias(agentContext, payload.iss, connection.theirDid))
     ) {
       this.logger.warn("Ignoring from_prior whose 'iss' is not the connection's current peer DID", {
@@ -202,7 +198,7 @@ export class DidCommDidRotateV2Service {
 
     if (payload.sub === undefined) {
       // A termination travels anoncrypt or authcrypt from the DID it ends; carried by another DID it is a replay
-      if (senderDid && !areEquivalentDidPeer4Forms(payload.iss, senderDid)) {
+      if (senderDid && payload.iss !== senderDid) {
         this.logger.warn("Ignoring termination from_prior whose 'iss' is not the authenticated sender", {
           connectionId: connection.id,
           iss: payload.iss,
@@ -214,7 +210,7 @@ export class DidCommDidRotateV2Service {
       return 'applied'
     }
 
-    if (!senderDid || !areEquivalentDidPeer4Forms(payload.sub, senderDid)) {
+    if (!senderDid || payload.sub !== senderDid) {
       this.logger.warn("Ignoring from_prior whose 'sub' is not the authenticated sender", {
         connectionId: connection.id,
         sub: payload.sub,
@@ -228,9 +224,9 @@ export class DidCommDidRotateV2Service {
   }
 
   private isAppliedFromPrior(connection: DidCommConnectionRecord, { iss, sub }: FromPriorPayload): boolean {
-    if (!connection.previousTheirDids.some((did) => areEquivalentDidPeer4Forms(did, iss))) return false
+    if (!connection.previousTheirDids.includes(iss)) return false
     if (sub === undefined) return !connection.theirDid
-    return connection.theirDid !== undefined && areEquivalentDidPeer4Forms(sub, connection.theirDid)
+    return connection.theirDid !== undefined && sub === connection.theirDid
   }
 
   public async getAlsoKnownAs(agentContext: AgentContext, did: string): Promise<string[]> {
@@ -294,11 +290,7 @@ export class DidCommDidRotateV2Service {
       connection.previousTheirDids = [...connection.previousTheirDids, priorDid]
     }
     // theirDid was an alias of priorDid, keep priorDid too so a retransmitted from_prior counts as applied
-    if (
-      connection.theirDid &&
-      !areEquivalentDidPeer4Forms(priorDid, connection.theirDid) &&
-      !connection.previousTheirDids.includes(priorDid)
-    ) {
+    if (connection.theirDid && priorDid !== connection.theirDid && !connection.previousTheirDids.includes(priorDid)) {
       connection.previousTheirDids = [...connection.previousTheirDids, priorDid]
     }
     connection.theirDid = newDid
@@ -437,33 +429,34 @@ export class DidCommDidRotateV2Service {
    * https://identity.foundation/didcomm-messaging/spec/v2.1/#did-rotation
    */
   public async verifyFromPrior(agentContext: AgentContext, jws: string): Promise<FromPriorPayload> {
-    const resolver = agentContext.dependencyManager.resolve(DidResolverService)
-    const dids = agentContext.dependencyManager.resolve(DidsApi)
-
     const result = await this.jwsService.verifyJws(agentContext, {
       jws,
       allowedJwsSignerMethods: ['did'],
       resolveJwsSigner: async ({ protectedHeader }) => {
-        const { iss } = this.decodeFromPrior(jws)
         const kid = typeof protectedHeader.kid === 'string' ? protectedHeader.kid : undefined
         if (!kid) {
           throw new CredoError("from_prior JWT protected header missing 'kid'")
         }
 
-        const didDocument = await this.resolveDidDocument(agentContext, iss, dids, resolver)
-        const vm = didDocument.getVerificationMethod(kid, ['authentication'])
-        const publicJwk = getPublicJwkFromVerificationMethod(vm)
+        const { iss } = await this.decodeFromPrior(agentContext, jws)
+        const { verificationMethod, didDocument } = await agentContext
+          .resolve(DidsApi)
+          .dereferenceVerificationMethod(kid, { allowedPurposes: ['authentication'] })
+        // iss has the form of its stored record, and the kid may name the DID by either did:peer:4 form
+        if ((getLongFormDidPeer4(didDocument) ?? didDocument.id) !== iss) {
+          throw new CredoError(`from_prior JWT 'kid' '${kid}' is not a key of its 'iss' '${iss}'`)
+        }
 
-        return { method: 'did', didUrl: kid, jwk: publicJwk }
+        return { method: 'did', didUrl: kid, jwk: getPublicJwkFromVerificationMethod(verificationMethod) }
       },
     })
 
     if (!result.isValid) throw new CredoError('from_prior JWT signature verification failed')
 
-    return this.decodeFromPrior(jws)
+    return this.decodeFromPrior(agentContext, jws)
   }
 
-  private decodeFromPrior(jws: string): FromPriorPayload {
+  private async decodeFromPrior(agentContext: AgentContext, jws: string): Promise<FromPriorPayload> {
     const { header, payload } = Jwt.fromSerializedJwt(jws)
 
     // A DID may sign other JWTs with its authentication key, such as SD-JWT VCs. Those have another typ
@@ -484,7 +477,13 @@ export class DidCommDidRotateV2Service {
       throw new CredoError("from_prior JWT 'sub' must be a string if present")
     }
 
-    return { iss: payload.iss, sub: payload.sub, iat: payload.iat }
+    // The DIDs in the form of their stored records, as connections name them
+    const keyResolver = agentContext.resolve(DidCommV2KeyResolver)
+    return {
+      iss: await keyResolver.toRecordFormDid(agentContext, payload.iss),
+      sub: payload.sub === undefined ? undefined : await keyResolver.toRecordFormDid(agentContext, payload.sub),
+      iat: payload.iat,
+    }
   }
 
   private async createFromPrior(
@@ -528,20 +527,6 @@ export class DidCommDidRotateV2Service {
     }
     const first = didDocument.authentication[0]
     return typeof first === 'string' ? didDocument.getVerificationMethod(first, ['authentication']) : first
-  }
-
-  private async resolveDidDocument(
-    agentContext: AgentContext,
-    did: string,
-    dids: DidsApi,
-    resolver: DidResolverService
-  ): Promise<DidDocument> {
-    try {
-      const { didDocument } = await dids.resolveCreatedDidDocumentWithKeys(did)
-      return didDocument
-    } catch {
-      return resolver.resolveDidDocument(agentContext, did)
-    }
   }
 
   private emitDidRotatedEvent(

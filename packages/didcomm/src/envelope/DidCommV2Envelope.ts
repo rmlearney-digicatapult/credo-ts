@@ -266,7 +266,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
         type: unwrapped.type,
         from: unwrapped.from,
       })
-      if (senderDid && !areEquivalentDidPeer4Forms(verified.signerDid, senderDid)) {
+      if (senderDid && verified.signerDid !== senderDid) {
         throw new CredoError(
           `DIDComm v2 nested signer '${verified.signerDid}' does not match the authcrypt sender '${senderDid}'`
         )
@@ -337,9 +337,13 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
     )
 
     // No kid names the recipient of a signed message, so `to` keeps its DIDs as sent, without duplicates. The message
-    // receiver converts our DID in it once it knows the connection, without looking up each entry
+    // receiver converts our DID in it once it knows the connection, without looking up each entry. `from` matches the
+    // signer, which has the form of its stored record
     const to = Array.isArray(plaintext.to) ? [...new Set(plaintext.to)] : plaintext.to
-    return { plaintextMessage: normalizeV2PlaintextToV1({ ...plaintext, to }, agentContext.config.logger), signerDid }
+    return {
+      plaintextMessage: normalizeV2PlaintextToV1({ ...plaintext, from: signerDid, to }, agentContext.config.logger),
+      signerDid,
+    }
   }
 
   /**
