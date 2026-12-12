@@ -12,7 +12,6 @@ import type {
   SdJwtVc,
 } from '@credo-ts/core'
 import {
-  areEquivalentDidPeer4Forms,
   asArray,
   CredoError,
   DcqlService,
@@ -675,8 +674,8 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
       if (
         !connection.did ||
         !connection.theirDid ||
-        !areEquivalentDidPeer4Forms(to[0], connection.did) ||
-        !areEquivalentDidPeer4Forms(parseDid(requestMessage.from).did, connection.theirDid)
+        to[0] !== connection.did ||
+        parseDid(requestMessage.from).did !== connection.theirDid
       ) {
         throw new CredoError("DCQL request 'from' and 'to' are not the DIDs of the connection")
       }
@@ -692,7 +691,7 @@ export class DidCommDcqlProofFormatService implements DidCommProofFormatService<
     didcommV2: boolean
   ): Promise<void> {
     const audienceDid = audience.slice(AUDIENCE_PREFIX.length)
-    if (connection.theirDid && areEquivalentDidPeer4Forms(connection.theirDid, audienceDid)) return
+    if (connection.theirDid === audienceDid) return
 
     const audienceError = `DCQL request audience '${audience}' is not the verifier DID of the connection`
     if (!connection.theirDid) throw new CredoError(audienceError)

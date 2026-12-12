@@ -189,42 +189,6 @@ describe('out of band implicit', () => {
     expect(await faberAgent.dids.getCreatedDids({ method: 'peer' })).toHaveLength(peerDidsBefore.length + 1)
   })
 
-  test('v2 implicit invitation: first messages that use both did:peer:4 forms create one connection', async () => {
-    const inMemoryDid = await createInMemoryDid(faberAgent, 'rxjs:faber', { withKeyAgreement: true })
-    const { connectionRecord: aliceFaberConnection } = await aliceAgent.didcomm.oob.receiveImplicitInvitation({
-      did: inMemoryDid,
-      didCommVersion: 'v2',
-      label: 'alice',
-    })
-    const aliceShortDid = aliceFaberConnection?.did && getShortFormDidPeer4(aliceFaberConnection.did)
-    if (!aliceFaberConnection || !aliceShortDid) throw new Error('Expected a did:peer:4 connection')
-
-    const envelope = faberAgent.dependencyManager.resolve(DidCommEnvelopeRegistry).getEnvelopeForDidCommVersion('v2')
-    const unpack = envelope.unpack.bind(envelope)
-    let unpacked = 0
-    const spy = vi.spyOn(envelope, 'unpack').mockImplementation(async (context, message) => {
-      const decrypted = await unpack(context, message)
-      return ++unpacked === 2 ? { ...decrypted, authenticatedSenderDid: aliceShortDid } : decrypted
-    })
-
-    try {
-      await Promise.all([
-        aliceAgent.didcomm.basicMessages.sendMessage(aliceFaberConnection.id, 'mixed forms 1'),
-        aliceAgent.didcomm.basicMessages.sendMessage(aliceFaberConnection.id, 'mixed forms 2'),
-      ])
-      await waitForBasicMessageSubject(faberMessageReplay, { content: 'mixed forms 1' })
-      await waitForBasicMessageSubject(faberMessageReplay, { content: 'mixed forms 2' })
-    } finally {
-      spy.mockRestore()
-    }
-
-    const faberConnections = await faberAgent.didcomm.connections.findAllByQuery({ invitationDid: inMemoryDid })
-    expect(faberConnections).toHaveLength(1)
-    expect(
-      await faberAgent.didcomm.basicMessages.findAllByQuery({ connectionId: faberConnections[0].id })
-    ).toHaveLength(2)
-  })
-
   test('v2 connection: the agents name each did:peer:4 by its short form after each one acknowledged the DID of the other', async () => {
     const publicDid = await createInMemoryDid(faberAgent, 'rxjs:faber', { withKeyAgreement: true })
     const [aliceMessageReplay] = setupEventReplaySubjects(

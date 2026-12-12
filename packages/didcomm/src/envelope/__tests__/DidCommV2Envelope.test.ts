@@ -761,11 +761,12 @@ describe('DidCommV2Envelope', () => {
         recipient
       )
 
-      const { senderKey, authenticatedSenderDid } = await agent.dependencyManager
+      const { senderKey, authenticatedSenderDid, plaintextMessage } = await agent.dependencyManager
         .resolve(DidCommV2Envelope)
         .unpack(agent.context, encrypted)
 
       expect(authenticatedSenderDid).toBe(longFormDid)
+      expect(plaintextMessage.from).toBe(longFormDid)
       expect(senderKey?.keyId).toBe(`${longFormDid}#key-1`)
     })
 
@@ -926,6 +927,42 @@ describe('DidCommV2Envelope', () => {
 
       expect(authenticatedSenderDid).toBe(sender.did)
       expect(plaintextMessage.to).toEqual([recipient.did])
+    })
+
+    it('names a signer that uses the short form of its did:peer:4 by the long form', async () => {
+      const { keyId, publicJwk } = await agent.kms.createKey({ type: { kty: 'OKP', crv: 'Ed25519' } })
+      const { didState } = await agent.dids.create<PeerDidNumAlgo4CreateOptions>({
+        method: 'peer',
+        didDocument: new DidDocumentBuilder('')
+          .addAuthentication(
+            getEd25519VerificationKey2018({
+              id: '#key-1',
+              publicJwk: Kms.PublicJwk.fromPublicJwk(publicJwk) as Kms.PublicJwk<Kms.Ed25519PublicJwk>,
+              controller: '#id',
+            })
+          )
+          .build(),
+        options: {
+          numAlgo: PeerDidNumAlgo.ShortFormAndLongForm,
+          keys: [{ didDocumentRelativeKeyId: '#key-1', kmsKeyId: keyId }],
+        },
+      })
+      if (!didState.did) throw new Error(`Unable to create did: ${JSON.stringify(didState)}`)
+      const shortFormDid = getShortFormDidPeer4(didState.did)
+      const signed = await agent.dependencyManager
+        .resolve(DidCommV2EnvelopeService)
+        .signPlaintext(
+          agent.context,
+          { id: utils.uuid(), type: DidCommTrustPingMessage.type.messageTypeUri, from: shortFormDid },
+          { key: { keyId }, kid: `${shortFormDid}#key-1`, alg: 'EdDSA' }
+        )
+
+      const { plaintextMessage, signerDid } = await agent.dependencyManager
+        .resolve(DidCommV2Envelope)
+        .unpackSigned(agent.context, signed)
+
+      expect(signerDid).toBe(didState.did)
+      expect(plaintextMessage.from).toBe(didState.did)
     })
 
     it.each([

@@ -263,7 +263,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
         type: unwrapped.type,
         from: unwrapped.from,
       })
-      if (senderDid && !areEquivalentDidPeer4Forms(verified.signerDid, senderDid)) {
+      if (senderDid && verified.signerDid !== senderDid) {
         throw new CredoError(
           `DIDComm v2 nested signer '${verified.signerDid}' does not match the authcrypt sender '${senderDid}'`
         )
@@ -354,7 +354,11 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
         ]
       : plaintext.to
 
-    return { plaintextMessage: normalizeV2PlaintextToV1({ ...plaintext, to }, agentContext.config.logger), signerDid }
+    // `from` matches the signer, which has the form of its stored record
+    return {
+      plaintextMessage: normalizeV2PlaintextToV1({ ...plaintext, from: signerDid, to }, agentContext.config.logger),
+      signerDid,
+    }
   }
 
   /**

@@ -1,7 +1,6 @@
 import type { AgentContext } from '@credo-ts/core'
 import {
   type AgentContextProvider,
-  areEquivalentDidPeer4Forms,
   CredoError,
   DidRepository,
   DidsApi,
@@ -178,7 +177,7 @@ export class DidCommMessageReceiver {
     // Trust comes from the signature, not from the transport that delivered the message:
     // https://identity.foundation/didcomm-messaging/spec/v2.1/#transports
     if (connection) {
-      if (!connection.theirDid || !areEquivalentDidPeer4Forms(connection.theirDid, signerDid)) {
+      if (connection.theirDid !== signerDid) {
         throw new CredoError(
           `DIDComm v2 signed message signer '${signerDid}' is not the peer of connection '${connection.id}'`
         )
@@ -199,9 +198,9 @@ export class DidCommMessageReceiver {
       // Nothing but `to` ties a signature to a recipient, so a message signed for someone else gets no connection:
       // https://identity.foundation/didcomm-messaging/spec/v2.1/#didcomm-signed-messages
       const isSignedForUs = [found?.did, ...(found?.previousDids ?? [])].some(
-        (ourDid) => ourDid !== undefined && to.some((did) => areEquivalentDidPeer4Forms(did, ourDid))
+        (ourDid) => ourDid !== undefined && to.includes(ourDid)
       )
-      const signerIsPeer = found?.theirDid !== undefined && areEquivalentDidPeer4Forms(found.theirDid, signerDid)
+      const signerIsPeer = found?.theirDid !== undefined && found.theirDid === signerDid
       // As for encrypted messages, only a ready connection reaches the handlers
       connection = found?.isReady && signerIsPeer && isSignedForUs ? found : undefined
       if (found && !connection) {
@@ -296,9 +295,7 @@ export class DidCommMessageReceiver {
     const senderIsPeer =
       envelope.version === 'v1' ||
       (authenticatedSenderDid !== undefined &&
-        [connection?.theirDid, theirDidBeforeFromPrior].some(
-          (did) => did !== undefined && areEquivalentDidPeer4Forms(did, authenticatedSenderDid)
-        ))
+        [connection?.theirDid, theirDidBeforeFromPrior].includes(authenticatedSenderDid))
     const peerConnection = senderIsPeer ? connection : null
     if (connection && !senderIsPeer) {
       this.logger.debug('Processing v2 message without its connection, the sender is not the peer', {
@@ -427,8 +424,7 @@ export class DidCommMessageReceiver {
   }
 
   private isSupersededTheirDid(connection: DidCommConnectionRecord, senderDid: string): boolean {
-    if (connection.theirDid && areEquivalentDidPeer4Forms(connection.theirDid, senderDid)) return false
-    return connection.previousTheirDids.some((did) => areEquivalentDidPeer4Forms(did, senderDid))
+    return connection.theirDid !== senderDid && connection.previousTheirDids.includes(senderDid)
   }
 
   private async findConnection(
@@ -562,7 +558,7 @@ export class DidCommMessageReceiver {
         agentContext,
         firstMessageConnectionId(recipient, from)
       )
-      if (racedConnection?.theirDid && areEquivalentDidPeer4Forms(racedConnection.theirDid, from)) {
+      if (racedConnection?.theirDid === from) {
         return { connection: racedConnection }
       }
     }
@@ -652,7 +648,7 @@ export class DidCommMessageReceiver {
       }
 
       const existing = await this.connectionService.getById(agentContext, connection.id)
-      if (existing.theirDid && areEquivalentDidPeer4Forms(existing.theirDid, props.theirDid)) {
+      if (existing.theirDid === props.theirDid) {
         if (routing && connection.did) await this.discardUnusedDid(agentContext, connection.did, routing)
         return { connection: existing, created: false }
       }
