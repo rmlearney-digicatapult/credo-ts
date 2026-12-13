@@ -1170,6 +1170,31 @@ describe('DIDComm V2 Ending a Relationship E2E tests', () => {
 
     const aliceRotateService = () => aliceAgent.dependencyManager.resolve(DidCommDidRotateV2Service)
 
+    // Signs any claims with the authentication key of a DID of Alice, as the service does for a from_prior. The signer
+    // defaults to the DID of the iss claim, and the kid names its key with that DID, so a short form iss gets a short
+    // form kid
+    const signAsAlice = async (claims: Record<string, unknown>, typ?: string, signerDid?: string) => {
+      // biome-ignore lint/style/noNonNullAssertion: no explanation
+      const aliceDid = aliceBobConnection!.did!
+      const kidDid = signerDid ?? (typeof claims.iss === 'string' ? claims.iss : aliceDid)
+      const { didDocument, keys } = await aliceAgent.dids.resolveCreatedDidDocumentWithKeys(kidDid)
+      // biome-ignore lint/style/noNonNullAssertion: no explanation
+      const authRef = didDocument.authentication![0]
+      const vm = typeof authRef === 'string' ? didDocument.getVerificationMethod(authRef, ['authentication']) : authRef
+      // biome-ignore lint/style/noNonNullAssertion: no explanation
+      const { kmsKeyId, kmsBackend } = keys!.find((key) => vm.id.endsWith(key.didDocumentRelativeKeyId))!
+
+      return aliceAgent.dependencyManager.resolve(JwsService).createJwsCompact(aliceAgent.context, {
+        key: { keyId: kmsKeyId, kmsBackend },
+        payload: JwtPayload.fromJson({ iss: aliceDid, iat: Math.floor(Date.now() / 1000), ...claims }),
+        protectedHeaderOptions: {
+          alg: getPublicJwkFromVerificationMethod(vm).signatureAlgorithm,
+          kid: toAbsoluteDidUrl(kidDid, vm.id),
+          ...(typ ? { typ } : {}),
+        },
+      })
+    }
+
     const rotateAlice = async (toDid?: string) => {
       // Bob emits the rotation event before it dispatches the message, so wait until the message is processed
       const rotated = waitForAgentMessageProcessedEventSubject(
@@ -1221,6 +1246,30 @@ describe('DIDComm V2 Ending a Relationship E2E tests', () => {
       } finally {
         dispatch.mockRestore()
       }
+    })
+
+    test('a termination that names the peer by the short form of its did:peer:4 is applied', async () => {
+      // biome-ignore lint/style/noNonNullAssertion: no explanation
+      const aliceDid = aliceBobConnection!.did!
+      const shortFormDid = getShortFormDidPeer4(aliceDid)
+      expect(shortFormDid).not.toEqual(aliceDid)
+      // Bob stores the long form of Alice from her first message, and only then resolves its short form
+      // biome-ignore lint/style/noNonNullAssertion: no explanation
+      await aliceAgent.didcomm.basicMessages.sendMessage(aliceBobConnection!.id, 'hello')
+      await waitForBasicMessageSubject(bobReplay, { content: 'hello' })
+
+      await receiveOnBob(
+        await anoncryptToBob({
+          type: DidCommEmptyMessage.type.messageTypeUri,
+          from_prior: await signAsAlice({ iss: shortFormDid }),
+          created_time: Math.floor(Date.now() / 1000),
+          body: {},
+        })
+      )
+
+      const bobAfter = await getBobConnection()
+      expect(bobAfter.theirDid).toBeUndefined()
+      expect(bobAfter.previousTheirDids).toEqual([aliceDid])
     })
 
     test('an anoncrypt message that carries a termination is processed without the connection', async () => {
@@ -1350,34 +1399,18 @@ describe('DIDComm V2 Ending a Relationship E2E tests', () => {
     })
 
     describe('from_prior JWT shape', () => {
-      // Signs any claims with the authentication key of Alice, as the service does for a from_prior
-      const signAsAlice = async (claims: Record<string, unknown>, typ?: string) => {
-        // biome-ignore lint/style/noNonNullAssertion: no explanation
-        const aliceDid = aliceBobConnection!.did!
-        const { didDocument, keys } = await aliceAgent.dids.resolveCreatedDidDocumentWithKeys(aliceDid)
-        // biome-ignore lint/style/noNonNullAssertion: no explanation
-        const authRef = didDocument.authentication![0]
-        const vm =
-          typeof authRef === 'string' ? didDocument.getVerificationMethod(authRef, ['authentication']) : authRef
-        // biome-ignore lint/style/noNonNullAssertion: no explanation
-        const { kmsKeyId, kmsBackend } = keys!.find((key) => vm.id.endsWith(key.didDocumentRelativeKeyId))!
-
-        return aliceAgent.dependencyManager.resolve(JwsService).createJwsCompact(aliceAgent.context, {
-          key: { keyId: kmsKeyId, kmsBackend },
-          payload: JwtPayload.fromJson({ iss: aliceDid, iat: Math.floor(Date.now() / 1000), ...claims }),
-          protectedHeaderOptions: {
-            alg: getPublicJwkFromVerificationMethod(vm).signatureAlgorithm,
-            kid: toAbsoluteDidUrl(aliceDid, vm.id),
-            ...(typ ? { typ } : {}),
-          },
-        })
-      }
       const verifyOnBob = (jwt: string) =>
         bobAgent.dependencyManager.resolve(DidCommDidRotateV2Service).verifyFromPrior(bobAgent.context, jwt)
 
       test('accepts a JWT without typ', async () => {
         // biome-ignore lint/style/noNonNullAssertion: no explanation
         await expect(verifyOnBob(await signAsAlice({}))).resolves.toMatchObject({ iss: aliceBobConnection!.did })
+      })
+
+      test("rejects a JWT whose kid names a key of another DID than its 'iss'", async () => {
+        await expect(verifyOnBob(await signAsAlice({}, undefined, await createAliceDid()))).rejects.toThrow(
+          /is not a key of its 'iss'/
+        )
       })
 
       test('rejects a JWT whose typ is not JWT', async () => {
