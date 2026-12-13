@@ -3,7 +3,6 @@ import {
   DidKey,
   DidResolverService,
   getDidDocumentKeyForVerificationMethod,
-  getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   injectable,
   isShortFormDidPeer4,
@@ -18,6 +17,7 @@ import { DidCommOutOfBandRepository } from '../modules/oob/repository/DidCommOut
 import { DidCommOutOfBandRecordMetadataKeys } from '../modules/oob/repository/outOfBandRecordMetadataTypes'
 import { DidCommMediatorRoutingRepository } from '../modules/routing/repository'
 import { DidCommDocumentService } from '../services/DidCommDocumentService'
+import { recordFormDid } from '../util/recordForm'
 import type { DidCommV2EncryptedMessage, DidCommV2KeyAgreementJwk } from './types'
 
 type ResolvedRecipientKey = {
@@ -94,7 +94,7 @@ export class DidCommV2KeyResolver {
     if (!isShortFormDidPeer4(did)) return did
 
     try {
-      return getLongFormDidPeer4(await this.didResolverService.resolveDidDocument(agentContext, did)) ?? did
+      return recordFormDid(await this.didResolverService.resolveDidDocument(agentContext, did), did)
     } catch {
       return did
     }
@@ -122,7 +122,7 @@ export class DidCommV2KeyResolver {
         recipientKey: toKeyAgreementWithKeyId(publicJwk, publicJwk.keyId, publicJwk.kmsBackend),
         matchedKid: kid,
         // The rest of the agent names a did:peer:4 by its long form, also when the kid has the short form
-        recipientDid: getLongFormDidPeer4(didDocument) ?? parsedKid.did,
+        recipientDid: recordFormDid(didDocument, parsedKid.did),
       }
     } catch {
       return null

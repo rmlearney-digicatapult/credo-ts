@@ -4,7 +4,6 @@ import {
   CredoError,
   DidKey,
   DidsApi,
-  getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   getShortFormDidPeer4,
   injectable,
@@ -29,7 +28,7 @@ import { DidCommForwardV2Message } from '../modules/routing/protocol/v2/messages
 import { DidCommDocumentService } from '../services/DidCommDocumentService'
 import type { DidCommEncryptedMessage, DidCommPlaintextMessage } from '../types'
 import { isDidCommV2EncryptedMessage, isDidCommV2SignedMessage } from '../util/didcommVersion'
-import { toRecordFormRecipients } from '../util/recordForm'
+import { recordFormDid, toRecordFormRecipients } from '../util/recordForm'
 import type {
   DidCommV2EnvelopeRecipient,
   DidCommV2KeyAgreementJwk,
@@ -241,7 +240,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
           const { verificationMethod, didDocument } = await agentContext
             .resolve(DidsApi)
             .dereferenceVerificationMethod(skid, { allowedPurposes: ['keyAgreement'] })
-          resolvedSenderDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
+          resolvedSenderDid = recordFormDid(didDocument)
           const senderKey = getPublicJwkFromVerificationMethod(verificationMethod)
           // Named by its verification method in record form, so the kid of a published jwk is never taken as a
           // KMS key id
@@ -364,7 +363,7 @@ export class DidCommV2Envelope implements DidCommEnvelope<'v2'> {
         const { verificationMethod, didDocument } = await dids.dereferenceVerificationMethod(kid, {
           allowedPurposes: ['authentication'],
         })
-        signerDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
+        signerDid = recordFormDid(didDocument)
         return getPublicJwkFromVerificationMethod(verificationMethod)
       },
     })

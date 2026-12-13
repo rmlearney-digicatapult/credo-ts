@@ -1,4 +1,11 @@
-import { getShortFormDidPeer4 } from '@credo-ts/core'
+import { type DidDocument, getLongFormDidPeer4, getShortFormDidPeer4 } from '@credo-ts/core'
+
+/**
+ * The DID of a document in the form its record is stored under, the long form for a did:peer:4.
+ */
+export function recordFormDid(didDocument: DidDocument, fallback: string = didDocument.id): string {
+  return getLongFormDidPeer4(didDocument) ?? fallback
+}
 
 /**
  * The `to` of a message with each entry that names one of `dids`, in either did:peer:4 form, replaced by that DID.

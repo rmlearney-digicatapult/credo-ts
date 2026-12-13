@@ -9,7 +9,6 @@ import {
   EventEmitter,
   getAlternativeDidsForPeerDid,
   getDidDocumentKeyForVerificationMethod,
-  getLongFormDidPeer4,
   getPublicJwkFromVerificationMethod,
   InjectionSymbols,
   inject,
@@ -31,6 +30,7 @@ import { DidCommEmptyMessage } from '../../../messages'
 import type { DidCommRouting } from '../../../models'
 import { DidCommOutboundMessageContext, OutboundMessageSendStatus } from '../../../models'
 import { DidCommDocumentService } from '../../../services/DidCommDocumentService'
+import { recordFormDid } from '../../../util/recordForm'
 import { DidCommV2EnvelopeService, DidCommV2KeyResolver, type DidCommV2PlaintextMessage } from '../../../v2'
 import { DidCommRoutingService } from '../../routing/services/DidCommRoutingService'
 import { getMediationRecordForDidDocument } from '../../routing/services/helpers'
@@ -105,7 +105,7 @@ export class DidCommDidRotateV2Service {
       const dids = agentContext.dependencyManager.resolve(DidsApi)
       const { didDocument } = await dids.resolveCreatedDidDocumentWithKeys(toDid)
       // A did:peer:4 given in its short form is sent in its long form, as the peer can only resolve that
-      newDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
+      newDid = recordFormDid(didDocument)
       mediatorId = (await getMediationRecordForDidDocument(agentContext, didDocument))?.id
     } else {
       if (!routing) {
@@ -443,7 +443,7 @@ export class DidCommDidRotateV2Service {
           .resolve(DidsApi)
           .dereferenceVerificationMethod(kid, { allowedPurposes: ['authentication'] })
         // iss has the form of its stored record, and the kid may name the DID by either did:peer:4 form
-        if ((getLongFormDidPeer4(didDocument) ?? didDocument.id) !== iss) {
+        if (recordFormDid(didDocument) !== iss) {
           throw new CredoError(`from_prior JWT 'kid' '${kid}' is not a key of its 'iss' '${iss}'`)
         }
 

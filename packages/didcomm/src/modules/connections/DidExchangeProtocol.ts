@@ -9,7 +9,6 @@ import {
   findMatchingEd25519Key,
   getAlternativeDidsForPeerDid,
   getDidDocumentKeyForVerificationMethod,
-  getLongFormDidPeer4,
   getNumAlgoFromPeerDid,
   getPublicJwkFromVerificationMethod,
   InjectionSymbols,
@@ -31,6 +30,7 @@ import { DidCommAttachment, DidCommAttachmentData } from '../../decorators/attac
 import type { DidCommRouting } from '../../models'
 import { DidCommInboundMessageContext } from '../../models'
 import type { ParsedMessageType } from '../../util/messageType'
+import { recordFormDid } from '../../util/recordForm'
 import { DidCommOutOfBandRole } from '../oob/domain/DidCommOutOfBandRole'
 import { DidCommOutOfBandState } from '../oob/domain/DidCommOutOfBandState'
 import type { DidCommOutOfBandRecord } from '../oob/repository'
@@ -129,7 +129,7 @@ export class DidExchangeProtocol {
     }
 
     // A did:peer:4 given in its short form is sent in its long form, as the peer can only resolve that
-    const ourDid = getLongFormDidPeer4(didDocument) ?? didDocument.id
+    const ourDid = recordFormDid(didDocument)
     const parentThreadId = outOfBandRecord.outOfBandInvitation.id
 
     const message = new DidCommDidExchangeRequestMessage({ label, parentThreadId, did: ourDid, goal, goalCode })

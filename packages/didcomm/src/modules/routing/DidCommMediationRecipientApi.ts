@@ -514,6 +514,7 @@ export class DidCommMediationRecipientApi {
     if (isShortFormDidPeer4(recipientDid)) {
       try {
         const { didDocument } = await this.dids.resolve(recipientDid)
+        // Not recordFormDid: only a did:peer:4 long form adds a variant
         const longFormDid = didDocument ? getLongFormDidPeer4(didDocument) : undefined
         if (longFormDid) variants.add(longFormDid)
       } catch {

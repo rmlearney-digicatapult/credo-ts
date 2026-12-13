@@ -6,7 +6,6 @@ import {
   DidsApi,
   EventEmitter,
   getAlternativeDidsForPeerDid,
-  getLongFormDidPeer4,
   getNumAlgoFromPeerDid,
   InjectionSymbols,
   inject,
@@ -18,6 +17,7 @@ import {
 import { AckStatus } from '../../../messages'
 import type { DidCommInboundMessageContext, DidCommRouting } from '../../../models'
 import { DidCommOutboundMessageContext } from '../../../models'
+import { recordFormDid } from '../../../util/recordForm'
 import { getMediationRecordForDidDocument } from '../../routing/services/helpers'
 import type { DidCommConnectionDidRotatedEvent } from '../DidCommConnectionEvents'
 import { DidCommConnectionEventTypes } from '../DidCommConnectionEvents'
@@ -89,7 +89,7 @@ export class DidCommDidRotateService {
     }
 
     // A did:peer:4 given in its short form is sent in its long form, as the peer can only resolve that
-    const newDid = getLongFormDidPeer4(resolvedDid.didDocument) ?? resolvedDid.didDocument.id
+    const newDid = recordFormDid(resolvedDid.didDocument)
     const message = new DidCommDidRotateMessage({ toDid: newDid })
 
     // We set new info into connection metadata for further 'sealing' it once we receive an acknowledge
